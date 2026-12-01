@@ -308,6 +308,18 @@ catch (e) { console.warn("users_email_norm_uq not created (duplicate emails exis
     console.log(`Housekeeping: removed ${em}: ${u.rowCount} account(s), ${t.rowCount} ticket(s), ${a.rowCount} approval(s), ${p.rowCount} pending sign-up(s)`);
   }
 }
+// one-time cleanup requested by the owner: every account with "alaric" in its username, and the account(s) on one email, plus that email's leftovers. Dev accounts are never touched. Runs once.
+{
+  const r = await q("insert into meta(key) values('rm-alaric-93723-churchie') on conflict do nothing returning key");
+  if (r.rowCount) {
+    const em = "93723@churchie.com.au", devs = [...DEV_EMAILS];
+    const u = await q("delete from users where (username_lc like '%alaric%' or email_norm = $1 or lower(email) = $1) and coalesce(email_norm = any($2), false) = false returning username", [normEmail(em), devs]);
+    const t = await q("delete from support_tickets where lower(email) = $1", [em]);
+    const a = await q("delete from signup_approvals where email_norm = $1 or lower(email) = $1", [normEmail(em)]);
+    const p = await q("delete from signup_pending where lower(email) = $1 or username_lc like '%alaric%'", [em]);
+    console.log(`Housekeeping: removed ${u.rowCount} account(s) (${u.rows.map((x) => x.username).join(", ") || "none"}), ${t.rowCount} ticket(s), ${a.rowCount} approval(s), ${p.rowCount} pending sign-up(s) for the Alaric / 93723 cleanup`);
+  }
+}
 const cleanup = () => { q("delete from sessions where expires_at < now()").catch(() => {}); q("delete from signup_pending where expires_at < now() - interval '1 hour'").catch(() => {}); };
 cleanup();
 setInterval(cleanup, 60 * 60 * 1000).unref();
