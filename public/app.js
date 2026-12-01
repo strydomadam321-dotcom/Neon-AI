@@ -1740,6 +1740,7 @@ setInterval(() => { if (user && user.dev && document.visibilityState === "visibl
 NeonSupport.init({ api, toast, dialog, icon, onCount: devTicketCount, onAccounts: (n) => { const c = $("devAccountsCount"); c.textContent = n; c.hidden = !n; } });
 $("ticketsTop").onclick = () => NeonSupport.openInbox();
 $("devAccounts").onclick = () => { closeSettings(true); setTimeout(() => NeonSupport.openAccounts(), 150); };
+$("devOauth").onclick = () => { closeSettings(true); setTimeout(() => NeonSupport.openOauth(), 150); };
 $("devTickets").onclick = () => { closeSettings(true); setTimeout(() => NeonSupport.openInbox(), 150); };
 $("nukeBtn").onclick = async () => {
   if (!user?.dev) return;
@@ -1827,6 +1828,7 @@ addEventListener("focus", syncNow);
 
 // ---------- boot ----------
 async function enterApp(data) {
+  try { const t = Number(sessionStorage.getItem("neon-oauth")); if (t) { sessionStorage.removeItem("neon-oauth"); if (Date.now() - t < 10 * 60e3) { location.replace("/oauth/continue"); return; } } } catch {}
   user = data.user; plan = data.plan || plan; settings = { system: "", model: "", effort: config.defaultEffort ?? 1, retro: true, bg: true, flicker: true, ...(data.settings || {}), gfx: readLook().gfx === "gpu" ? "gpu" : "cpu" };
   $("auth").classList.add("hidden"); $("app").classList.remove("hidden"); document.body.classList.add("in-app"); applyLook();
   $("meName").textContent = user.username; paintAvatar($("meAvatar"), user.username, user.picture);
@@ -1854,8 +1856,9 @@ async function enterApp(data) {
 }
 
 (async function init() {
-  const qs = new URLSearchParams(location.search), authErr = qs.get("auth_error"), welcome = qs.has("welcome"), billing = qs.get("billing"), signupTok = qs.get("signup");
-  if (authErr || welcome || billing || signupTok) history.replaceState(null, "", location.pathname);
+  const qs = new URLSearchParams(location.search), authErr = qs.get("auth_error"), welcome = qs.has("welcome"), billing = qs.get("billing"), signupTok = qs.get("signup"), oauthFlag = qs.get("oauth");
+  if (oauthFlag) { try { sessionStorage.setItem("neon-oauth", String(Date.now())); } catch {} }      // "Continue with NEON AI" from another site: after signing in we go back to /oauth/continue
+  if (authErr || welcome || billing || signupTok || oauthFlag) history.replaceState(null, "", location.pathname);
   try { config = await (await fetch("/api/config")).json(); } catch {}
   applyStrudel();
   try {
@@ -1867,6 +1870,7 @@ async function enterApp(data) {
   } catch {
     showAuth(authErr || "");
     if (authErr) toast(authErr, "err");
+    else if (oauthFlag) toast("Sign in to NEON AI to continue.");
     if (signupTok && config.signupsOpen !== true) {      // the emailed link: a real person presses Continue, which uses the link up (bots that only open the page never do)
       await dialog({ title: "You're approved", message: "NEON AI isn't open for sign-ups yet, but you've been approved to create an account as a beta tester. Press Continue to start.", ok: "Continue", cancel: false });
       try { await api("/api/signup/claim", { method: "POST", noAuthRedirect: true, body: { token: signupTok } }); }

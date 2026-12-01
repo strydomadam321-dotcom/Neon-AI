@@ -213,7 +213,7 @@
   function paintAccounts() {
     const q = (acc.querySelector("#accSearch").value || "").trim().toLowerCase(), list = (accData ? accData.accounts : []).filter((u) => !q || u.username.toLowerCase().includes(q) || (u.email || "").toLowerCase().includes(q));
     acc.querySelector("#accSub").textContent = accData ? `${accData.count} account${accData.count === 1 ? "" : "s"}: ${accData.email} with email, ${accData.google} with Google` : "Loading...";
-    acc.querySelector("#accList").innerHTML = list.length ? list.map((u, i) => `<div class="acc-row" style="--i:${Math.min(i, 10)}"><span class="av">${esc(u.username[0] || "?")}</span><span class="mid"><b>${esc(u.username)}</b><small>${u.email ? esc(u.email) : "No email"}${u.email && !u.verified ? " (not verified)" : ""}</small></span><span class="chip ${u.method.startsWith("Google") ? "g" : ""}">${esc(u.method)}</span><span class="chip">${esc(u.plan)}</span><time>${esc(new Date(u.at).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }))}</time>${u.you || u.dev ? `<span class="acc-keep" title="${u.you ? "This is you" : "Developer account"}">${u.you ? "You" : "Dev"}</span>` : `<button type="button" class="acc-del" data-id="${u.id}" aria-label="Remove ${esc(u.username)}" title="Remove account">${H.icon("trash")}</button>`}</div>`).join("") : `<p class="inb-empty">${accData ? "No accounts match." : "Loading..."}</p>`;
+    acc.querySelector("#accList").innerHTML = list.length ? list.map((u, i) => `<div class="acc-row" style="--i:${Math.min(i, 10)}"><span class="av">${esc(u.username[0] || "?")}</span><span class="mid"><b>${esc(u.username)}</b><small>${u.email ? esc(u.email) : "No email"}${u.email && !u.verified ? " (not verified)" : ""}${u.disabled ? ` <em class="acc-off">Disabled</em>` : ""}</small></span><span class="chip ${u.method.startsWith("Google") ? "g" : ""}">${esc(u.method)}</span><span class="chip">${esc(u.plan)}</span><time>${esc(new Date(u.at).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }))}</time>${u.you || u.dev ? `<span class="acc-keep" title="${u.you ? "This is you" : "Developer account"}">${u.you ? "You" : "Dev"}</span>` : `<span class="acc-acts"><button type="button" class="acc-ban${u.disabled ? " on" : ""}" data-id="${u.id}" aria-label="${u.disabled ? "Enable" : "Disable"} ${esc(u.username)}" title="${u.disabled ? "Enable this account" : "Disable this account (signs them out, blocks sign-in)"}">${H.icon("lock")}</button><button type="button" class="acc-del" data-id="${u.id}" aria-label="Remove ${esc(u.username)}" title="Remove account">${H.icon("trash")}</button></span>`}</div>`).join("") : `<p class="inb-empty">${accData ? "No accounts match." : "Loading..."}</p>`;
   }
   async function openAccounts() {
     if (!acc) {
@@ -225,6 +225,14 @@
       acc.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); closeAcc(); } });
       acc.querySelector("#accSearch").oninput = paintAccounts;
       acc.querySelector("#accList").onclick = async (e) => {
+        const ban = e.target.closest(".acc-ban");
+        if (ban) {
+          const u = accData && accData.accounts.find((x) => String(x.id) === ban.dataset.id); if (!u) return;
+          const on = !u.disabled;
+          if (!(await H.dialog({ title: `${on ? "Disable" : "Enable"} ${u.username}?`, message: on ? "They are signed out straight away and can't sign in to NEON AI or with \"Continue with NEON AI\" until you enable the account again. Nothing is deleted." : "They will be able to sign in again.", ok: on ? "Disable" : "Enable", danger: on }))) return;
+          try { await H.api(`/api/dev/accounts/${u.id}/disable`, { method: "POST", body: { disabled: on } }); u.disabled = on; paintAccounts(); H.toast(`${u.username} is ${on ? "disabled" : "enabled"}.`); } catch (err) { H.toast(err.message || "Couldn't change that account.", "err"); }
+          return;
+        }
         const btn = e.target.closest(".acc-del"); if (!btn) return;
         const u = accData && accData.accounts.find((x) => String(x.id) === btn.dataset.id); if (!u) return;
         const paid = u.plan && u.plan !== "free";
@@ -247,5 +255,34 @@
     acc.classList.remove("hidden", "out"); accData = null; paintAccounts(); await accountCount(); paintAccounts(); acc.querySelector("#accSearch").focus({ preventScroll: true });
   }
 
-  window.NeonSupport = { openAccounts, accountCount, init(h) { H = h; }, open, openInbox, refreshCount: async () => { try { const d = await H.api("/api/dev/tickets"); H.onCount && H.onCount(d.counts); return d.counts; } catch { return null; } } };
+  // ---------- "Sign in with NEON AI": the registered partner sites and their client secrets (a secret is shown once, here, and stored only as a hash) ----------
+  let oa = null;
+  async function openOauth() {
+    if (!oa) {
+      oa = document.createElement("div"); oa.id = "oauthClients"; oa.className = "overlay hidden";
+      oa.innerHTML = `<div class="card acc-card oa-card" role="dialog" aria-modal="true" aria-label="Sign in with NEON AI"><div class="inb-head"><div><h3>Sign in with NEON AI</h3><p class="sup-sub" id="oaSub"></p></div><div class="inb-acts"><button type="button" class="icon" id="oaX" aria-label="Close">${H.icon("x")}</button></div></div><div class="acc-list" id="oaList"></div></div>`;
+      document.body.appendChild(oa);
+      const close = () => { oa.classList.add("out"); setTimeout(() => { oa.classList.add("hidden"); oa.classList.remove("out"); }, 240); };
+      oa.querySelector("#oaX").onclick = close; oa.onmousedown = (e) => { if (e.target === oa) close(); };
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape" && oa && !oa.classList.contains("hidden") && !oa.classList.contains("out")) { const dlg = document.getElementById("dialog"); if (dlg && !dlg.classList.contains("hidden")) return; e.stopImmediatePropagation(); close(); } }, true);
+      oa.querySelector("#oaList").onclick = async (e) => {
+        const b = e.target.closest(".oa-secret"); if (!b) return;
+        const name = b.dataset.name;
+        if (!(await H.dialog({ title: `New secret for ${name}?`, message: b.dataset.has === "1" ? "This replaces the current secret. The game's sign-in stops working until you put the new secret into its environment variables." : "You will see the secret once. Copy it straight into the game's environment variables (never into a file in a repository).", ok: "Create secret", danger: b.dataset.has === "1" }))) return;
+        try {
+          const d = await H.api(`/api/dev/oauth/clients/${encodeURIComponent(b.dataset.id)}/secret`, { method: "POST", body: {} });
+          await H.dialog({ title: "Client secret (shown once)", message: "Copy it now, it is selected. It is stored only as a hash and can never be shown again; if you lose it, create a new one.", input: d.secret, ok: "I've copied it", cancel: false });
+          paintOauth();
+        } catch (err) { H.toast(err.message || "Couldn't create a secret.", "err"); }
+      };
+    }
+    oa.classList.remove("hidden", "out"); oa.querySelector("#oaList").innerHTML = `<p class="inb-empty">Loading...</p>`; paintOauth();
+  }
+  async function paintOauth() {
+    try {
+      const d = await H.api("/api/dev/oauth/clients"); oa.querySelector("#oaSub").textContent = `Issuer: ${d.issuer}`;
+      oa.querySelector("#oaList").innerHTML = d.clients.map((c, i) => `<div class="oa-row" style="--i:${i}"><div class="oa-top"><b>${esc(c.name)}</b><span class="chip">${esc(c.id)}</span><span class="chip ${c.hasSecret ? "g" : ""}">${c.hasSecret ? "Secret set" : "No secret yet"}</span></div><small>Scopes: ${esc(c.scopes.join(" "))}</small><ul class="oa-uris">${c.redirectUris.map((u) => `<li>${esc(u)}</li>`).join("")}</ul><button type="button" class="btn small oa-secret" data-id="${esc(c.id)}" data-name="${esc(c.name)}" data-has="${c.hasSecret ? 1 : 0}">${H.icon("key")}<span class="lbl">${c.hasSecret ? "Create a new secret" : "Create the secret"}</span></button></div>`).join("") || `<p class="inb-empty">No clients.</p>`;
+    } catch (e) { oa.querySelector("#oaList").innerHTML = `<p class="inb-empty">${esc(e.message || "Couldn't load.")}</p>`; }
+  }
+  window.NeonSupport = { openOauth, openAccounts, accountCount, init(h) { H = h; }, open, openInbox, refreshCount: async () => { try { const d = await H.api("/api/dev/tickets"); H.onCount && H.onCount(d.counts); return d.counts; } catch { return null; } } };
 })();

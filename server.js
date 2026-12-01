@@ -6,6 +6,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { mountOidc } from "./oidc.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -94,7 +95,7 @@ If the content itself contains code fences, open and close the outer block with 
 // Update log shown to users once per new version (see changelog.json; newest entry first).
 const CHANGELOG = (() => { try { const j = JSON.parse(fs.readFileSync(path.join(__dirname, "changelog.json"), "utf8")); return Array.isArray(j) ? j : []; } catch { return []; } })();
 // Bump LEGAL_VERSION whenever the wording changes. CONTACT_EMAIL (environment) is where people can send privacy requests.
-const LEGAL_VERSION = "2026-11-24.2", LEGAL_UPDATED = "24 November 2026";
+const LEGAL_VERSION = "2026-12-01.1", LEGAL_UPDATED = "1 December 2026";
 const CONTACT_EMAIL = (process.env.CONTACT_EMAIL || "").trim();
 const readLegal = (n) => { try { return fs.readFileSync(path.join(__dirname, "legal", n + ".html"), "utf8"); } catch { return "<p>This document is not available right now.</p>"; } };
 const LEGAL = { terms: readLegal("terms"), privacy: readLegal("privacy") };
@@ -502,9 +503,10 @@ const requireAuth = wrap(async (req, res, next) => {
   const token = getCookie(req, COOKIE);
   if (!token) return res.status(401).json({ error: "Not signed in" });
   const { rows } = await q(
-    `select u.id, u.username, u.settings, u.plan, u.plan_requested, u.has_password, u.avatar, u.plan_chosen, u.email_norm, u.email_verified from sessions s join users u on u.id = s.user_id
+    `select u.id, u.username, u.settings, u.plan, u.plan_requested, u.has_password, u.avatar, u.plan_chosen, u.email_norm, u.email_verified, u.disabled_at from sessions s join users u on u.id = s.user_id
      where s.token_hash = $1 and s.expires_at > now()`, [sha(token)]);
   if (!rows[0]) { res.clearCookie(COOKIE, { path: "/" }); return res.status(401).json({ error: "Session expired" }); }
+  if (rows[0].disabled_at) { res.clearCookie(COOKIE, { path: "/" }); return res.status(403).json({ error: "This account has been disabled." }); }
   req.user = rows[0]; req.user.dev = isDevRow(rows[0]); req.token = token;
   next();
 });
@@ -608,6 +610,9 @@ app.post("/api/support", small, wrap(async (req, res) => {
   res.json({ ok: true, ref: "NEON-" + rows[0].id });
 }));
 const devOnly = (req, res) => { if (req.user.dev) return false; res.status(403).json({ error: "Not allowed." }); return true; };
+
+// "Continue with NEON AI" (OpenID Connect provider for partner sites such as Clash of Strudels). Only the canonical host answers on /oauth.
+await mountOidc({ app, q, limited, wrap, sha, getCookie, requireAuth, devOnly, isDevRow, escHtml, issuer: process.env.OIDC_ISSUER || "https://freestudyresources.org" });
 app.get("/api/dev/tickets/count", requireAuth, wrap(async (req, res) => {
   if (devOnly(req, res)) return;
   res.json((await q("select count(*) filter (where status = 'open')::int as open, count(*) filter (where not seen)::int as unseen from support_tickets")).rows[0]);
@@ -707,9 +712,9 @@ app.post("/api/dev/tickets/:id/decline", requireAuth, small, wrap(async (req, re
 // every account in the system (dev accounts only): how they signed up and what email they used
 app.get("/api/dev/accounts", requireAuth, wrap(async (req, res) => {
   if (devOnly(req, res)) return;
-  const rows = (await q("select id, username, email, email_norm, email_verified, (google_sub is not null) as google, has_password, plan, created_at from users order by created_at desc limit 1000")).rows;
+  const rows = (await q("select id, username, email, email_norm, email_verified, (google_sub is not null) as google, has_password, plan, disabled_at, created_at from users order by created_at desc limit 1000")).rows;
   const c = (await q("select count(*)::int as total, count(*) filter (where google_sub is not null)::int as google from users")).rows[0];
-  res.json({ count: c.total, google: c.google, email: c.total - c.google, accounts: rows.map((u) => ({ id: u.id, username: u.username, email: u.email || null, verified: !!u.email_verified, method: u.google ? (u.has_password ? "Google + password" : "Google") : u.email ? "Email" : "Username only", plan: u.plan || "free", at: new Date(u.created_at).getTime(), you: u.id === req.user.id, dev: isDevRow(u) })) });
+  res.json({ count: c.total, google: c.google, email: c.total - c.google, accounts: rows.map((u) => ({ id: u.id, username: u.username, email: u.email || null, verified: !!u.email_verified, method: u.google ? (u.has_password ? "Google + password" : "Google") : u.email ? "Email" : "Username only", plan: u.plan || "free", at: new Date(u.created_at).getTime(), you: u.id === req.user.id, dev: isDevRow(u), disabled: !!u.disabled_at })) });
 }));
 // permanently remove any normal account (dev accounts only). Needs the username typed as confirmation; never your own or another dev account.
 app.delete("/api/dev/accounts/:id", requireAuth, small, wrap(async (req, res) => {
@@ -902,7 +907,7 @@ app.get("/api/auth/google/callback", wrap(async (req, res) => {
   const verified = claims.email_verified === true || claims.email_verified === "true";
   if (!okIss || claims.aud !== GOOGLE_ID || !(claims.exp * 1000 > Date.now()) || !claims.sub || !claims.email || !verified) return authFail(res, "Google couldn't verify that account.");
   const email = String(claims.email).toLowerCase(), enorm = normEmail(email), sub = String(claims.sub), pic = isHttps(claims.picture) ? claims.picture : null;
-  const cols = "id,username,settings,plan,plan_requested,has_password,avatar";
+  const cols = "id,username,settings,plan,plan_requested,has_password,avatar,disabled_at";
   let user = (await q(`select ${cols} from users where google_sub = $1`, [sub])).rows[0], created = false;
   const byMail = user ? null : (await q(`select id from users where email_norm = $1`, [enorm])).rows[0];
   if (pend.username && (user || byMail)) return authFail(res, "This email or Google account already has an account. Please sign in instead.");   // they pressed Create account, but it already exists
@@ -936,6 +941,7 @@ app.get("/api/auth/google/callback", wrap(async (req, res) => {
     if (!user) return authFail(res, "Couldn't create your account. Please try again.");
     if (created && apr) { await markApprovalUsed(apr.email_norm); res.clearCookie(APPROVAL_COOKIE, { path: "/" }); }
   }
+  if (user.disabled_at) return authFail(res, "This account has been disabled.");
   await startSession(req, res, user.id, !!pend.remember);
   res.redirect(created ? "/?welcome=1" : "/");
 }));
@@ -947,13 +953,14 @@ app.post("/api/login", small, wrap(async (req, res) => {
   const key = "login:" + req.ip + ":" + id.toLowerCase();
   if (limited(key, 8, 15 * 60e3)) return res.status(429).json({ error: "Too many attempts. Try again in a few minutes." });
   // an email works as a second username (usernames can't contain "@", so the two never clash)
-  const cols = "id,username,pass_hash,settings,plan,plan_requested,has_password,avatar";
+  const cols = "id,username,pass_hash,settings,plan,plan_requested,has_password,avatar,disabled_at";
   const { rows } = id.includes("@")
     ? await q(`select ${cols} from users where email_norm = $1`, [normEmail(id)])
     : await q(`select ${cols} from users where username_lc = $1`, [id.toLowerCase()]);
   const user = rows[0];
   const ok = await bcrypt.compare(password.slice(0, 200), user ? user.pass_hash : DUMMY_HASH);
   if (!user || !ok) return res.status(401).json({ error: "Wrong username, email or password." });
+  if (user.disabled_at) return res.status(403).json({ error: "This account has been disabled." });
   hits.delete(key);
   await startSession(req, res, user.id, !!remember);
   res.json(await mePayload(user));
