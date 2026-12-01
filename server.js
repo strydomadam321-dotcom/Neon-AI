@@ -320,7 +320,15 @@ catch (e) { console.warn("users_email_norm_uq not created (duplicate emails exis
     console.log(`Housekeeping: removed ${u.rowCount} account(s) (${u.rows.map((x) => x.username).join(", ") || "none"}), ${t.rowCount} ticket(s), ${a.rowCount} approval(s), ${p.rowCount} pending sign-up(s) for the Alaric / 93723 cleanup`);
   }
 }
-const cleanup = () => { q("delete from sessions where expires_at < now()").catch(() => {}); q("delete from signup_pending where expires_at < now() - interval '1 hour'").catch(() => {}); };
+// An approval marked "used" belongs to an account that was created from it. When that account is removed the approval must go too, otherwise the person can
+// neither use the old link (404) nor be approved again from their ticket. Also clears any half-finished sign-up for the same email.
+const forgetAccountResidue = async (email, enorm) => {
+  if (enorm) await q("delete from signup_approvals where email_norm = $1 and status = 'used'", [enorm]).catch(() => {});
+  if (email) await q("delete from signup_pending where lower(email) = $1", [String(email).toLowerCase()]).catch(() => {});
+};
+const sweepStaleApprovals = () => q("delete from signup_approvals a where a.status = 'used' and not exists (select 1 from users u where u.email_norm = a.email_norm)").then((r) => { if (r.rowCount) console.log(`Housekeeping: cleared ${r.rowCount} used approval(s) whose account no longer exists`); }).catch(() => {});
+await sweepStaleApprovals();
+const cleanup = () => { sweepStaleApprovals(); q("delete from sessions where expires_at < now()").catch(() => {}); q("delete from signup_pending where expires_at < now() - interval '1 hour'").catch(() => {}); };
 cleanup();
 setInterval(cleanup, 60 * 60 * 1000).unref();
 
@@ -708,12 +716,13 @@ app.delete("/api/dev/accounts/:id", requireAuth, small, wrap(async (req, res) =>
   if (devOnly(req, res)) return;
   if (limited("devdel:" + req.user.id, 30, 3600e3)) return res.status(429).json({ error: "Too many removals this hour. Try again later." });
   const id = Number(req.params.id) || 0;
-  const u = (await q("select id, username, email_norm, email_verified from users where id = $1", [id])).rows[0];
+  const u = (await q("select id, username, email, email_norm, email_verified from users where id = $1", [id])).rows[0];
   if (!u) return res.status(404).json({ error: "That account doesn't exist any more." });
   if (u.id === req.user.id) return res.status(403).json({ error: "You can't remove your own account here. Use Settings > Delete account." });
   if (isDevRow(u)) return res.status(403).json({ error: "Developer accounts can't be removed here." });
   if (String(req.body?.confirm || "").trim().toLowerCase() !== u.username.toLowerCase()) return res.status(400).json({ error: "Type the username exactly to confirm. Nothing was removed." });
   await q("delete from users where id = $1", [u.id]);                     // chats, sessions, usage and so on go with it; their tickets stay (unlinked)
+  await forgetAccountResidue(u.email, u.email_norm);                      // their used approval goes too, so they can be approved again
   console.log(`Account ${u.username} (#${u.id}) removed by ${req.user.username}`);
   res.json({ ok: true });
 }));
@@ -1093,7 +1102,9 @@ app.post("/api/account/delete", requireAuth, small, wrap(async (req, res) => {
     const { rows } = await q("select pass_hash from users where id = $1", [req.user.id]);
     if (!rows[0] || !(await bcrypt.compare(password.slice(0, 200), rows[0].pass_hash))) return res.status(403).json({ error: "Wrong password. Your account was not deleted." });
   }
+  const me = (await q("select email, email_norm from users where id = $1", [req.user.id])).rows[0];
   await q("delete from users where id = $1", [req.user.id]);
+  if (me) await forgetAccountResidue(me.email, me.email_norm);
   res.clearCookie(COOKIE, { path: "/" });
   console.log("account deleted:", req.user.username);
   res.json({ ok: true });
