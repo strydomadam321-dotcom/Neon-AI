@@ -1505,3 +1505,10 @@ html.intro .rs-horizon, html.intro .rs-ground, html.intro #fx2, html.intro #fx3,
 
 /* "More usage" button: the same lightning bolt twice, side by side */
 .bolt2 { display: inline-flex; align-items: center; flex: none; } .bolt2 .ic { width: 17px; height: 17px; } .bolt2 .ic + .ic { margin-left: -5px; }
+/* hover: each bolt is drawn as a line from its bottom tip up to the top (the path starts at the bottom, pathLength=1), the second a beat later, with a quick fill flash once the outline is complete */
+.sc-btn:hover .bolt2 path, .sc-btn:focus-visible .bolt2 path { stroke-dasharray: 1; animation: boltDraw .5s cubic-bezier(.3, .7, .3, 1) backwards, boltFill .6s ease-out backwards; }
+.sc-btn:hover .bolt2 svg + svg path, .sc-btn:focus-visible .bolt2 svg + svg path { animation-delay: .1s, .4s; }
+.bolt2 path { fill: currentColor; fill-opacity: 0; }
+@keyframes boltDraw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes boltFill { 0%, 55% { fill-opacity: 0; } 75% { fill-opacity: .85; } 100% { fill-opacity: 0; } }
+
