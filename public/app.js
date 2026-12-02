@@ -36,14 +36,14 @@ function applyLook() {
   R.classList.toggle("no-bg-anim", settings.bg === false);
   R.classList.toggle("no-flicker", settings.flicker === false);
   const gfxChoice = settings.gfx === "gpu" ? "gpu" : "cpu";
-  R.dataset.gfx = window.__fxDowngraded ? "cpu" : gfxChoice;                // fx.js drops a struggling computer to the light look for this tab; the saved choice stays as picked
+  R.dataset.gfx = gfxChoice;
   try { localStorage.setItem("neon-look", JSON.stringify({ retro: !!settings.retro, bg: settings.bg !== false, flicker: settings.flicker !== false, gfx: gfxChoice })); } catch {}
   window.dispatchEvent(new Event("neon-look"));       // lets fx.js rebuild its canvases for the new mode
 }
 
-// fx.js noticed the computer can't keep the animated background smooth and turned the effects down by itself: say so once
+// fx.js noticed the computer can't keep the animated background smooth and turned the canvases down by itself: say so once
 let fxToldYou = false;
-window.addEventListener("neon-fx-tier", (e) => { if (e.detail >= 1 && !fxToldYou) { fxToldYou = true; try { toast("Your device is struggling with the animated background, so NEON AI switched to lighter effects. You can turn the background off in Settings.", "ok"); } catch {} } });
+window.addEventListener("neon-fx-tier", (e) => { if (e.detail >= 1 && !fxToldYou) { fxToldYou = true; try { toast("Your device is struggling with the animated background, so NEON AI eased it off. You can turn the background off in Settings.", "ok"); } catch {} } });
 
 // ---------- toasts + dialogs ----------
 function toast(msg, kind = "ok") {
@@ -104,7 +104,8 @@ function syncStep(animate) {
     lblTxt = t;
   }
   $("tabsC").classList.toggle("open", step < 4);                       // the reset screens replace the tabs
-  $("gLoginC").classList.toggle("open", mode === "login" && step < 4);
+  $("gLoginC").classList.toggle("open", (mode === "login" && step < 4) || (mode === "signup" && step === 1));       // Continue with Google sits under the first screen of both Sign in and Create account
+  $("agreeC").classList.toggle("open", mode === "signup" && step === 1);
   document.querySelectorAll("#stepper i").forEach((d, i) => d.classList.toggle("on", i < Math.min(step, 2)));
   $("stepTxt").textContent = `Step ${Math.min(step, 2)} of 2`;   // the code screen is not shown as a third step (Google users skip it)
 }
@@ -124,7 +125,7 @@ function goStep(n, instant) {
     wrap.style.height = h1 + "px";
     const an = wrap.animate([{ height: h0 + "px" }, { height: h1 + "px" }], { duration: 700, easing: SPRING });
     an.onfinish = an.oncancel = () => { wrap.style.height = ""; wrap.classList.remove("morphing"); };
-    (n === 5 ? otpR.boxes[0] : n === 4 ? $("emailR") : n === 3 ? otpS.boxes[0] : n === 2 ? $("email") : authEls.user).focus({ preventScroll: true });
+    (n === 5 ? otpR.boxes[0] : n === 4 ? $("emailR") : n === 3 ? otpS.boxes[0] : n === 2 ? $("uname") : authEls.user).focus({ preventScroll: true });
   }, 230);
 }
 $("backBtn").onclick = () => goStep(1);
@@ -228,7 +229,7 @@ $("resendBtn2").onclick = async () => {
 let googleWatch = 0;
 function googleBusy(on, label, watch = true) {
   clearTimeout(googleWatch);
-  [$("googleBtn"), $("googleBtn2")].forEach((x) => {
+  [$("googleBtn2")].forEach((x) => {
     x.disabled = on; x.classList.toggle("busy", on);
     const t = x.querySelector("span"); if (t) t.textContent = on ? (label || "Opening Google…") : "Continue with Google";
   });
@@ -271,7 +272,7 @@ async function googleGo() {
   try {
     const body = { remember: $("remember").checked };
     if (pop) body.popup = popId;
-    if (mode === "signup") { body.username = authEls.user.value.trim(); body.password = authEls.pass.value; body.agree = true; }   // the username they chose is kept
+    if (mode === "signup") { body.signup = true; body.agree = true; }                                                        // the username is made from the Google email, they can't pick one on this route
     const d = await api("/api/auth/google/start", { method: "POST", noAuthRedirect: true, body });
     if (!pop) { location.href = d.url; return; }
     try { pop.location.href = d.url; } catch { pop.close(); location.href = d.url; return; }
@@ -332,7 +333,7 @@ function setMode(m, instant) {
   document.querySelector(".tabs").dataset.mode = m;
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.mode === m));
   authEls.pass.autocomplete = m === "login" ? "current-password" : "new-password";
-  authEls.user.placeholder = m === "login" ? "Username or email" : "Username";
+  authEls.user.placeholder = m === "login" ? "Username or email" : "Email"; authEls.user.autocomplete = m === "login" ? "username" : "email"; authEls.user.inputMode = m === "login" ? "text" : "email";
   $("forgotC").classList.remove("open");
   $("strengthC").classList.toggle("open", m === "signup");
   $("stepperC").classList.toggle("open", m === "signup");
@@ -347,7 +348,7 @@ document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => { if (t.data
 
 $("closedBack").onclick = () => setMode("login");
 $("closedSupport").onclick = () => NeonSupport.open({ suggest: "account" });
-$("googleBtn").onclick = googleGo; $("googleBtn2").onclick = googleGo;
+$("googleBtn2").onclick = googleGo;
 addEventListener("pageshow", (e) => { if (e.persisted) googleBusy(false); });   // coming back from Google with the Back button
 $("togglePw").onclick = () => {
   const show = authEls.pass.type === "password";
@@ -375,7 +376,7 @@ function fieldErr(id, msg) {
   const f = $(id); f.classList.remove("bad"); void f.offsetWidth; f.classList.add("bad");
   f.querySelector("input")?.focus();
 }
-["email", "username", "password", "emailR", "newpass"].forEach((id) => $(id).addEventListener("input", () => { $(id).closest(".field").classList.remove("bad"); authEls.err.textContent = ""; }));
+["uname", "username", "password", "emailR", "newpass"].forEach((id) => $(id).addEventListener("input", () => { $(id).closest(".field").classList.remove("bad"); authEls.err.textContent = ""; }));
 
 // password reset: step 4 asks for the email, step 5 takes the code and the new password
 async function submitForgot() {
@@ -411,20 +412,29 @@ authEls.form.onsubmit = async (e) => {
   e.preventDefault();
   if (step === 4) return submitForgot();
   if (step === 5) return submitReset();
-  const username = authEls.user.value.trim(), password = authEls.pass.value;
-  if (!username) return fieldErr("fUser", mode === "login" ? "Enter your username or email." : "Enter a username.");
-  if (mode === "signup" && !/^[A-Za-z0-9_.-]{3,24}$/.test(username)) return fieldErr("fUser", "Username: 3-24 characters, letters, numbers, . _ -");
-  if (!password) return fieldErr("fPass", "Enter your password.");
-  if (mode === "signup" && password.length < 8) return fieldErr("fPass", "Password must be at least 8 characters.");
-  if (mode === "signup" && step === 1) { goStep(2); return; }
-  const email = $("email").value.trim();
-  if (mode === "signup" && step === 2 && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return fieldErr("fEmail", "Enter a valid email address.");
-  if (mode === "signup" && step === 2 && needAgree()) return;
+  const first = authEls.user.value.trim(), password = authEls.pass.value, EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  if (mode === "login") {
+    if (!first) return fieldErr("fUser", "Enter your username or email.");
+    if (!password) return fieldErr("fPass", "Enter your password.");
+  } else if (step === 1) {                                              // Create account, screen 1: email + password (or Google)
+    if (!first) return fieldErr("fUser", "Enter your email address.");
+    if (!EMAIL.test(first)) return fieldErr("fUser", "Enter a valid email address.");
+    if (!password) return fieldErr("fPass", "Choose a password.");
+    if (password.length < 8) return fieldErr("fPass", "Password must be at least 8 characters.");
+    if (needAgree()) return;
+    goStep(2); return;
+  }
+  const email = first, username = $("uname").value.trim();
+  if (mode === "signup" && step === 2) {                                // screen 2: the username
+    if (!username) return fieldErr("fUname", "Choose a username.");
+    if (!/^[A-Za-z0-9_.-]{3,24}$/.test(username)) return fieldErr("fUname", "Username: 3-24 characters, letters, numbers, . _ -");
+    if (!$("agree").checked) { goStep(1); setTimeout(needAgree, 320); return; }
+  }
   if (mode === "signup" && step === 3 && otpS.code().length < 6) { otpS.shake(); authEls.err.textContent = "Enter the 6-digit code."; return; }
   authEls.btn.classList.add("loading"); authEls.btn.disabled = true;
   try {
     let data;
-    if (mode === "login") data = await api("/api/login", { method: "POST", noAuthRedirect: true, body: { username, password, remember: $("remember").checked } });
+    if (mode === "login") data = await api("/api/login", { method: "POST", noAuthRedirect: true, body: { username: first, password, remember: $("remember").checked } });
     else if (step === 2) {
       // email route: send the code, then slide to the code screen
       const d = await api("/api/signup/start", { method: "POST", noAuthRedirect: true, body: { username, password, email, agree: true } });
@@ -432,15 +442,15 @@ authEls.form.onsubmit = async (e) => {
       otpS.clear(); startResendCooldown(d.cooldown || 30); goStep(3);
       return;
     } else data = await api("/api/signup/verify", { method: "POST", noAuthRedirect: true, body: { email: signupEmail, code: otpS.code(), remember: $("remember").checked } });
-    authEls.pass.value = ""; $("email").value = ""; otpS.clear(); clearInterval(timers[""]);
+    authEls.pass.value = ""; $("uname").value = ""; otpS.clear(); clearInterval(timers[""]);
     await enterApp(data);
     if (mode === "signup") toast("Account created. Welcome aboard.");
   } catch (err) {
-    const map = { email: "fEmail", username: "fUser", password: "fPass" };
+    const map = { email: "fUser", username: "fUname", password: "fPass" };
     if (err.field === "closed") { config.signupsOpen = false; dropApproval(); setMode("signup"); }
     else if (err.field === "code") { otpS.clear(); otpS.shake(); authEls.err.textContent = err.message; if (!err.expired) otpS.boxes[0].focus(); }
     else if (map[err.field]) {
-      if (mode === "signup" && step >= 2 && err.field !== "email") { goStep(1); setTimeout(() => fieldErr(map[err.field], err.message), 300); }
+      if (mode === "signup" && step >= 2 && err.field !== "username") { goStep(1); setTimeout(() => fieldErr(map[err.field], err.message), 300); }   // email / password live on the first screen
       else fieldErr(map[err.field], err.message);
     }
     else { authEls.err.textContent = err.message; if (err.status === 401) { const f = $("fPass"); f.classList.remove("bad"); void f.offsetWidth; f.classList.add("bad"); if (mode === "login") $("forgotC").classList.add("open"); } }   // wrong details: offer "Forgot password?"

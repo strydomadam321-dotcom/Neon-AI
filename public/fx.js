@@ -184,37 +184,32 @@
   }
 
   // ----- keeping the page smooth -----
-  // 1. While you are using the interface (a click, a key press, scrolling) the background rests for a moment, so the interface gets the whole frame budget.
-  // 2. If the computer still can't keep up, the background steps down a quality level by itself (remembered for this tab session):
-  //    level 1 = fewer frames, no shooting stars or sparkles; level 2 = the background stops moving (one still picture).
-  let busyUntil = 0, busyT = 0, tier = 0, ema = 16.7, slow = 0, lastRaf = 0, frozen = false;
+  // 1. While you are clicking or typing the canvases rest for a moment (a plain pause inside this file: nothing in the page's CSS or DOM is touched, because switching lots of
+  //    animations off and on at the click was itself causing a hitch).
+  // 2. If the computer really can't keep up, the canvases step down on their own (remembered for this tab session): level 1 = fewer frames and no shooting stars or sparkles,
+  //    level 2 = the background stops moving. It never changes the look you picked.
+  let busyUntil = 0, tier = 0, ema = 16.7, slow = 0, lastRaf = 0, frozen = false;
   try { tier = Math.min(2, Number(sessionStorage.getItem("neon-fxtier")) || 0); } catch {}
   root.dataset.fxtier = String(tier);
-  if (tier >= 1) { window.__fxDowngraded = true; if (root.dataset.gfx === "gpu") root.dataset.gfx = "cpu"; }     // app.js keeps a "GPU mode" tab on the light look once the computer has shown it can't cope (no flash of heavy effects after a reload)
   const setTier = (n) => {
     tier = n; frozen = false; root.dataset.fxtier = String(n); try { sessionStorage.setItem("neon-fxtier", String(n)); } catch {}
-    if (n >= 1) { window.__fxDowngraded = true; if (root.dataset.gfx === "gpu") root.dataset.gfx = "cpu"; resize(); }   // not saved: Settings still shows the choice you made
     window.dispatchEvent(new CustomEvent("neon-fx-tier", { detail: n }));
   };
-  function busy(ms) {
-    const now = performance.now(); busyUntil = Math.max(busyUntil, now + ms);
-    if (!root.classList.contains("ui-busy")) root.classList.add("ui-busy");
-    clearTimeout(busyT); busyT = setTimeout(() => root.classList.remove("ui-busy"), Math.max(0, busyUntil - performance.now()) + 30);
-  }
+  const busy = (ms) => { busyUntil = Math.max(busyUntil, performance.now() + ms); };
   window.neonBusy = busy;
-  addEventListener("pointerdown", () => busy(900), { passive: true, capture: true });
-  addEventListener("keydown", (e) => { if (!e.repeat) busy(350); }, { passive: true, capture: true });
-  addEventListener("wheel", () => busy(250), { passive: true, capture: true });
+  addEventListener("pointerdown", () => busy(600), { passive: true, capture: true });
+  addEventListener("keydown", (e) => { if (!e.repeat) busy(250); }, { passive: true, capture: true });
+  addEventListener("wheel", () => busy(200), { passive: true, capture: true });
 
   function frame(t) {
     raf = requestAnimationFrame(frame);
     if (lastRaf && !document.hidden) {                          // how long do frames really take on this computer?
       const d = t - lastRaf;
-      if (d < 500 && t > busyUntil + 400) { ema += (d - ema) * 0.08; slow = ema > 50 ? slow + d : Math.max(0, slow - d * 2); if (slow > 3500 && tier < 2) { setTier(tier + 1); slow = 0; ema = 16.7; } }
+      if (d < 500 && t > busyUntil + 400) { ema += (d - ema) * 0.08; slow = ema > 60 ? slow + d : Math.max(0, slow - d * 2); if (slow > 6000 && tier < 2) { setTier(tier + 1); slow = 0; ema = 16.7; } }
     }
     lastRaf = t;
     if (root.classList.contains("no-bg-anim") || t < busyUntil) return;
-    const gap = tier >= 1 ? 66 : cpu() ? 30 : 0;                // CPU mode: about 30 frames a second; level 1: about 15
+    const gap = tier >= 1 ? 42 : cpu() ? 30 : 0;                // CPU mode: about 30 frames a second; level 1: about 24
     if (lastT && t - lastT < gap) return;
     const dt = Math.min(0.05, (t - (lastT || t)) / 1000); lastT = t;
     if (root.dataset.theme === "retro") {

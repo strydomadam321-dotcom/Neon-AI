@@ -1279,7 +1279,6 @@ body.in-app .rs-dim { opacity: 1; }
 .closed-hint { margin: -4px 0 12px !important; font-size: 12.5px !important; color: var(--dim) !important; }
 .approved-note { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; padding: 10px 12px; border-radius: 12px; font-size: 13.5px; line-height: 1.4; color: var(--txt); background: rgba(61, 255, 148, .08); border: 1px solid rgba(61, 255, 148, .45); box-shadow: 0 0 22px rgba(61, 255, 148, .1); animation: lpUp .5s cubic-bezier(.2, .9, .25, 1) backwards; }
 .approved-note[hidden] { display: none; } .approved-note .ic { flex: none; width: 18px; height: 18px; color: var(--ok); stroke-width: 3; } .approved-note b { color: #fff; overflow-wrap: anywhere; white-space: nowrap; } .approved-note span { min-width: 0; }
-#email[readonly] { opacity: .85; cursor: not-allowed; }
 /* the inbox: replies, approving and declining */
 .inb-thread { margin: 0 0 12px; display: flex; flex-direction: column; gap: 8px; }
 .inb-sent { padding: 10px 12px; border-radius: 12px; font-size: 13.5px; line-height: 1.5; background: rgba(var(--a1), .08); border: 1px solid rgba(var(--a1), .3); animation: lpUp .4s backwards; }
@@ -1371,26 +1370,9 @@ button.sc-btn { font-family: inherit; } .sc-btn[hidden] { display: none; }
 .acc-full { font-style: normal; font-weight: 700; color: var(--cyan); margin-left: 6px; }
 
 /* =====================================================================
-   Smoothness: decorative animations rest while you use the page, and stop for good on computers that can't keep up (fx.js sets .ui-busy / data-fxtier).
-   (Pseudo-elements can't go inside :is(), so every selector is written out.)
+   Smoothness: at level 2 (fx.js found the computer can't keep up even at level 1) the decorative animations stop for good.
+   (Pseudo-elements can't go inside :is(), so every selector is written out. Nothing here is switched on and off during use: that caused hitches.)
    ===================================================================== */
-:root.ui-busy .rs-clouds i,
-:root.ui-busy .rs-palm,
-:root.ui-busy .rs-sun::before,
-:root.ui-busy .rs-sun::after,
-:root.ui-busy .rs-grid::before,
-:root.ui-busy .rs-ground::after,
-:root.ui-busy .rs-horizon,
-:root.ui-busy .rs-front::after,
-:root.ui-busy .rs-mtn.far path + path,
-:root.ui-busy .scan::after,
-:root.ui-busy .blob,
-:root.ui-busy .rays,
-:root.ui-busy .gridfloor,
-:root.ui-busy .neon-logo .l,
-:root.ui-busy .neon-logo.huge,
-:root.ui-busy .auth-card::before,
-:root.ui-busy .composer::before { animation-play-state: paused !important; }
 :root[data-fxtier="2"] .rs-clouds i,
 :root[data-fxtier="2"] .rs-palm,
 :root[data-fxtier="2"] .rs-sun::before,
@@ -1408,12 +1390,6 @@ button.sc-btn { font-family: inherit; } .sc-btn[hidden] { display: none; }
 :root[data-fxtier="2"] .neon-logo.huge,
 :root[data-fxtier="2"] .auth-card::before,
 :root[data-fxtier="2"] .composer::before { animation: none !important; }
-:root[data-fxtier="1"] .rs-clouds i,
-:root[data-fxtier="1"] .rs-sun::before,
-:root[data-fxtier="1"] .rs-ground::after,
-:root[data-fxtier="1"] .rs-front::after,
-:root[data-fxtier="1"] .scan::after,
-:root[data-fxtier="1"] .rs-mtn.far path + path { animation: none !important; }
 
 /* CPU mode: nothing that keeps repainting or re-compositing big areas while the page sits idle (the spinning gradient borders repaint the whole card every frame) */
 :root[data-gfx="cpu"] .auth-card::before,

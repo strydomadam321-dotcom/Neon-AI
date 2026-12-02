@@ -1,5 +1,21 @@
 [
   {
+    "version": "3.0.3",
+    "date": "2 December 2026",
+    "title": "NEON AI V3.0.3",
+    "tag": "Update",
+    "items": [
+      {
+        "icon": "✨",
+        "text": "<b>Quicker sign-up.</b> Create account now starts with your email and password, or Google, all on one screen. You pick your username on the next screen."
+      },
+      {
+        "icon": "🖱️",
+        "text": "<b>No more freeze when you click.</b> We fixed a hitch that appeared every time you clicked something."
+      }
+    ]
+  },
+  {
     "version": "3.0.2",
     "date": "2 December 2026",
     "title": "NEON AI V3.0.2",

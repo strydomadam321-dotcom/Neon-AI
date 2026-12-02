@@ -260,6 +260,7 @@ create table if not exists ticket_replies(
   sent_at timestamptz not null default now()
 );
 alter table google_pending add column if not exists approval_hash text;
+alter table google_pending add column if not exists is_signup boolean not null default false;
 create table if not exists video_progress(
   user_id int not null references users(id) on delete cascade,
   video_id text not null,
@@ -903,19 +904,22 @@ app.post("/api/auth/google/start", small, wrap(async (req, res) => {
   if (limited("gstart:" + req.ip, 30, 60 * 60e3)) return res.status(429).json({ error: "Too many attempts. Try again later." });
   const { username, password, remember } = req.body || {};
   const popupId = typeof req.body?.popup === "string" && POPUP_ID_RE.test(req.body.popup) ? req.body.popup : "";
-  let name = null, hash = null, ap = null;
-  if (username !== undefined || password !== undefined) {   // creating an account: they picked a username and password first
+  let name = null, hash = null, ap = null, isSignup = false;
+  if (username !== undefined || password !== undefined || req.body?.signup === true) {   // creating an account (the page sends `signup: true`; a username and password are optional, the name comes from the Google email when none was chosen)
+    isSignup = true;
     ap = SIGNUPS_OPEN ? null : await approvalFor(req);
     if (!SIGNUPS_OPEN && !ap) return closedReply(res);
-    const bad = checkSignupFields({ username, password, email: "x@x.xx" });
-    if (bad) return res.status(400).json(bad);
     if (req.body?.agree !== true) return res.status(400).json({ error: "Please agree to the Terms and Privacy Policy to continue.", field: "agree" });
-    if ((await q("select 1 from users where username_lc = $1", [username.toLowerCase()])).rows[0]) return res.status(409).json({ error: "That username is taken.", field: "username" });
-    name = username; hash = sealPw(password);
+    if (username !== undefined || password !== undefined) {
+      const bad = checkSignupFields({ username, password, email: "x@x.xx" });
+      if (bad) return res.status(400).json(bad);
+      if ((await q("select 1 from users where username_lc = $1", [username.toLowerCase()])).rows[0]) return res.status(409).json({ error: "That username is taken.", field: "username" });
+      name = username; hash = sealPw(password);
+    }
   }
   const state = crypto.randomBytes(24).toString("base64url");
   await q("delete from google_pending where expires_at < now()");
-  await q("insert into google_pending(state,username,pass_hash,remember,expires_at,approval_hash) values($1,$2,$3,$4,$5,$6)", [state, name, hash, !!remember, new Date(Date.now() + 10 * 60e3), ap ? ap.token_hash : null]);
+  await q("insert into google_pending(state,username,pass_hash,remember,expires_at,approval_hash,is_signup) values($1,$2,$3,$4,$5,$6,$7)", [state, name, hash, !!remember, new Date(Date.now() + 10 * 60e3), ap ? ap.token_hash : null, isSignup]);
   res.cookie(GCOOKIE, state, { httpOnly: true, sameSite: "lax", secure: req.secure, maxAge: 10 * 60e3, path: "/api/auth" });
   if (popupId) res.cookie(GPCOOKIE, popupId, { httpOnly: true, sameSite: "lax", secure: req.secure, maxAge: 10 * 60e3, path: "/api/auth" }); else res.clearCookie(GPCOOKIE, { path: "/api/auth" });
   const u = new URL(GOOGLE_AUTH_URL);
@@ -956,10 +960,11 @@ app.get("/api/auth/google/callback", wrap(async (req, res) => {
   const cols = "id,username,settings,plan,plan_requested,has_password,avatar,disabled_at";
   let user = (await q(`select ${cols} from users where google_sub = $1`, [sub])).rows[0], created = false;
   const byMail = user ? null : (await q(`select id from users where email_norm = $1`, [enorm])).rows[0];
-  if (pend.username && (user || byMail)) return authFail(res, "This email or Google account already has an account. Please sign in instead.");   // they pressed Create account, but it already exists
+  const signingUp = !!(pend.username || pend.is_signup);
+  if (signingUp && (user || byMail)) return authFail(res, "This email or Google account already has an account. Please sign in instead.");   // they pressed Create account, but it already exists
   if (!user && byMail) user = (await q(`update users set google_sub = $1, email_verified = true where id = $2 and google_sub is null returning ${cols}`, [sub, byMail.id])).rows[0]; // signing IN with the same mailbox: link to that account
   if (user) { if (pic && pic !== user.avatar) await q("update users set avatar = $1 where id = $2", [pic, user.id]); }
-  else if (!pend.username) return authFail(res, "There's no NEON AI account for that Google account yet. Choose Create account first.");   // signing in never makes an account: that needs the sign-up form and the Terms
+  else if (!signingUp) return authFail(res, "There's no NEON AI account for that Google account yet. Choose Create account first.");   // signing in never makes an account: that needs the sign-up form and the Terms
   else {
     let apr = null;
     if (!SIGNUPS_OPEN) {                                                                     // sign-ups are closed: needs an unused approval (any Google account will do)
