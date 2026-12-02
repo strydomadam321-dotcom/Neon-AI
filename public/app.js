@@ -579,7 +579,9 @@ function closeWhatsNew() {
   const o = $("whatsnew"); o.classList.add("out"); setTimeout(() => { if (!wnShowing) o.classList.add("hidden"); o.classList.remove("out"); }, 260);
   setTimeout(() => maybePromo(), 900);
 }
-function maybeWhatsNew() { if (!user || !config.version || !(config.changelog || []).length || ls.get(wnKey("nolog")) || ls.get(wnKey("seen")) === config.version) { setTimeout(() => maybePromo(), 1200); return; } setTimeout(() => openWhatsNew(false), 700); }
+// While the Clash of Strudels pop-up is due it takes the update log's place: this version's log counts as seen, so only the Clash pop-up shows.
+function clashDue() { try { return (Number(localStorage.getItem(clashKey())) || 0) < CLASH_MAX && !sessionStorage.getItem(clashKey()); } catch { return false; } }
+function maybeWhatsNew() { if (user && config.version && clashDue()) { try { ls.set(wnKey("seen"), config.version); } catch {} setTimeout(() => maybePromo(), 900); return; } if (!user || !config.version || !(config.changelog || []).length || ls.get(wnKey("nolog")) || ls.get(wnKey("seen")) === config.version) { setTimeout(() => maybePromo(), 1200); return; } setTimeout(() => openWhatsNew(false), 700); }
 // ---------- "try my new website": shows on 3 separate visits (the first time they see it, then two more visits), with no way to switch it off ----------
 function applyStrudel() {       // the server decides which address to use (the subdomain once it works)
   const u = config.strudelUrl; if (!u) return;
