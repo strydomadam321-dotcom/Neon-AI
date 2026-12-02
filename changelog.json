@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.1.2",
+    "date": "2 December 2026",
+    "title": "NEON AI V3.1.2",
+    "tag": "Fix",
+    "items": [
+      {
+        "icon": "⛰️",
+        "text": "<b>Mountain fixed.</b> The far mountain range stopped just short of the right edge of the screen. It now reaches all the way across."
+      }
+    ]
+  },
+  {
     "version": "3.1.1",
     "date": "2 December 2026",
     "title": "NEON AI V3.1.1",
