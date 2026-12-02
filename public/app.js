@@ -588,8 +588,23 @@ function applyStrudel() {       // the server decides which address to use (the 
 }
 const PROMO_MAX = 3; let promoShowing = false;
 const promoKey = () => "neon-promo-" + (user?.username || "");
+// Clash of Strudels pop-up: same idea, 3 separate visits (counter per account in this browser), once per browser session, after the update log. It goes before the Strudel Clicker one, and they never show in the same session.
+const CLASH_MAX = 3; let clashShowing = false;
+const clashKey = () => "neon-clash-" + (user?.username || "");
+function maybeClash() {
+  let n = 0; try { n = Number(localStorage.getItem(clashKey())) || 0; if (n >= CLASH_MAX || sessionStorage.getItem(clashKey())) return false; } catch { return false; }
+  if ((config.changelog || []).length && config.version && !ls.get(wnKey("nolog")) && ls.get(wnKey("seen")) !== config.version) return false;
+  try { localStorage.setItem(clashKey(), String(n + 1)); sessionStorage.setItem(clashKey(), "1"); } catch {}
+  clashShowing = true; $("clashPromo").classList.remove("hidden", "out"); return true;
+}
+function closeClash() { if (!clashShowing) return; clashShowing = false; const o = $("clashPromo"); o.classList.add("out"); setTimeout(() => { if (!clashShowing) o.classList.add("hidden"); o.classList.remove("out"); }, 260); }
+$("clashX").onclick = closeClash; $("clashLater").onclick = closeClash; $("clashGo").onclick = () => setTimeout(closeClash, 150);
+$("clashPromo").onmousedown = (e) => { if (e.target === $("clashPromo")) closeClash(); };
+addEventListener("keydown", (e) => { if (e.key === "Escape" && clashShowing) { e.stopImmediatePropagation(); closeClash(); } }, true);
 function maybePromo() {
-  if (!user || promoShowing || gatePlans || wnShowing) return;
+  if (!user || promoShowing || clashShowing || gatePlans || wnShowing) return;
+  try { if (sessionStorage.getItem(clashKey())) return; } catch {}                // the Clash pop-up already had this session
+  if (maybeClash()) return;
   applyStrudel();
   let n = 0; try { n = Number(localStorage.getItem(promoKey())) || 0; if (n >= PROMO_MAX || sessionStorage.getItem(promoKey())) return; } catch { return; }
   if ((config.changelog || []).length && config.version && !ls.get(wnKey("nolog")) && ls.get(wnKey("seen")) !== config.version) return;      // the update log goes first; it calls this again when closed

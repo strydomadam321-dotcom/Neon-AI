@@ -285,6 +285,7 @@ try { var I = JSON.parse(localStorage.getItem("neon-look") || "{}");
     <header>
       <button id="openSide" class="icon only-mobile" aria-label="Open menu"><svg class="ic"><use href="#i-menu"/></svg></button>
       <div id="chatTitle" class="chat-title">New chat</div>
+      <a id="clashBtn" class="sc-btn clash-btn" href="https://clash-of-strudels.freestudyresources.org/" target="_blank" rel="noopener noreferrer" title="Play Clash of Strudels, a free game from the NEON AI team"><svg class="ic"><use href="#i-game"/></svg><span class="sc-txt">Play Clash of Strudels</span><span class="sc-new">New</span></a>
       <button id="ticketsTop" class="icon tk-top" type="button" aria-label="Support tickets" title="Support tickets" hidden><svg class="ic"><use href="#i-mail"/></svg><span class="tk-badge" id="ticketsBadge" hidden></span></button>
       <span id="syncDot" class="sync" title="Synced"></span>
       <button type="button" id="usageReq" class="sc-btn" hidden title="Ask us for more usage"><svg class="ic"><use href="#i-bolt"/></svg><span class="sc-txt">More usage</span></button>
@@ -466,6 +467,19 @@ try { var I = JSON.parse(localStorage.getItem("neon-look") || "{}");
     <div class="wn-foot promo-foot">
       <button type="button" class="btn" id="promoLater"><span class="lbl">Maybe later</span></button>
       <a class="btn primary" id="promoGo" href="https://strudel-clicker.freestudyresources.org/" target="_blank" rel="noopener noreferrer"><span class="lbl">Play Strudel Clicker</span></a>
+    </div>
+  </div>
+</div>
+<div id="clashPromo" class="overlay hidden">
+  <div class="card wn-card promo-card clash-card" role="dialog" aria-modal="true" aria-labelledby="clashTitle">
+    <div class="wn-head"><span class="wn-tag">From the NEON AI team</span><button class="icon" id="clashX" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button></div>
+    <div class="clash-hero"><svg class="ic"><use href="#i-game"/></svg></div>
+    <h2 id="clashTitle">Clash of Strudels is live</h2>
+    <p class="promo-txt">Our new free game is ready. Build your army, raid, and climb the ranks, right in your browser. <b>You can sign in with your NEON AI account.</b></p>
+    <p class="promo-url">clash-of-strudels.freestudyresources.org</p>
+    <div class="wn-foot promo-foot">
+      <button type="button" class="btn" id="clashLater"><span class="lbl">Maybe later</span></button>
+      <a class="btn primary clash-go" id="clashGo" href="https://clash-of-strudels.freestudyresources.org/" target="_blank" rel="noopener noreferrer"><span class="lbl">Play now</span></a>
     </div>
   </div>
 </div>
