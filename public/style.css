@@ -1502,3 +1502,6 @@ html.intro .rs-horizon, html.intro .rs-ground, html.intro #fx2, html.intro #fx3,
 .intro-tag { position: fixed; left: 0; right: 0; z-index: 68; text-align: center; pointer-events: none; text-transform: uppercase; padding-left: .5em;
   font: 600 clamp(10px, 1.3vw, 16px)/1.2 var(--display); letter-spacing: .5em; color: #ffd9f6; text-shadow: 0 0 8px rgba(255, 95, 216, .8), 0 0 22px rgba(255, 95, 216, .45); }
 @media (max-width: 560px) { .intro-tag { letter-spacing: .3em; padding-left: .3em; } }
+
+/* "More usage" button: the same lightning bolt twice, side by side */
+.bolt2 { display: inline-flex; align-items: center; flex: none; } .bolt2 .ic { width: 17px; height: 17px; } .bolt2 .ic + .ic { margin-left: -5px; }

@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.2.1",
+    "date": "3 December 2026",
+    "title": "NEON AI V3.2.1",
+    "tag": "Fix",
+    "items": [
+      {
+        "icon": "⚡⚡",
+        "text": "<b>Double the bolts.</b> The More usage button now shows two lightning bolts."
+      }
+    ]
+  },
+  {
     "version": "3.2",
     "date": "2 December 2026",
     "title": "NEON AI V3.2",
