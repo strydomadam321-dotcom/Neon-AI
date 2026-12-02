@@ -1,5 +1,21 @@
 [
   {
+    "version": "3.1",
+    "date": "2 December 2026",
+    "title": "NEON AI V3.1",
+    "tag": "New",
+    "items": [
+      {
+        "icon": "🌅",
+        "text": "<b>A cinematic entrance.</b> The sign-in page now opens with a short sunrise: the world builds itself in the dark, the sun climbs over the horizon with rays and a lens flare, the NEON AI logo lights up, then shrinks into the sign-in card. Click or press any key to skip it."
+      },
+      {
+        "icon": "🎞️",
+        "text": "It only plays when you're signed out, and not at all if you turn off the animated background or your device asks for reduced motion."
+      }
+    ]
+  },
+  {
     "version": "3.0.4",
     "date": "2 December 2026",
     "title": "NEON AI V3.0.4",

@@ -467,6 +467,7 @@ function showAuth(msg = "") {
   $("app").classList.add("hidden");
   document.body.classList.remove("in-app");
   $("auth").classList.remove("hidden");
+  try { localStorage.removeItem("neon-in"); } catch {}          // signed out: the next page load may play the intro again
   setMode("login", true);
   authEls.err.textContent = msg;
   authEls.user.focus();
@@ -1902,6 +1903,7 @@ async function enterApp(data) {
   try { const t = Number(sessionStorage.getItem("neon-oauth")); if (t) { sessionStorage.removeItem("neon-oauth"); if (Date.now() - t < 10 * 60e3) { location.replace("/oauth/continue"); return; } } } catch {}
   user = data.user; plan = data.plan || plan; settings = { system: "", model: "", effort: config.defaultEffort ?? 1, retro: true, bg: true, flicker: true, ...(data.settings || {}), gfx: readLook().gfx === "gpu" ? "gpu" : "cpu" };
   $("auth").classList.add("hidden"); $("app").classList.remove("hidden"); document.body.classList.add("in-app"); applyLook();
+  try { localStorage.setItem("neon-in", "1"); } catch {}         // signed in: the next page load skips the intro (so it never sits on a dark screen while we check)
   $("meName").textContent = user.username; paintAvatar($("meAvatar"), user.username, user.picture);
   $("setName").textContent = user.username; paintAvatar($("setAvatar"), user.username, user.picture);
   els.model.innerHTML = "";
@@ -1934,12 +1936,14 @@ async function enterApp(data) {
   applyStrudel();
   try {
     const data = await api("/api/me", { noAuthRedirect: true });
+    if (window.NeonIntro) NeonIntro.cancel();                    // signed in: no intro, the scene just fades in behind the app
     await enterApp(data);
     if (welcome) toast("Account created with Google. Welcome aboard.");
     if (billing === "cancel") toast("Checkout cancelled. You haven't been charged.");
     if (billing === "success") watchPlanChange();
   } catch {
     showAuth(authErr || "");
+    if (window.NeonIntro) NeonIntro.play();                      // signed out: the cinematic sunrise before the sign-in card (only if index.html's head script switched it on)
     if (authErr) toast(authErr, "err");
     else if (oauthFlag) toast("Sign in to NEON AI to continue.");
     if (signupTok && config.signupsOpen !== true) {      // the emailed link: a real person presses Continue, which uses the link up (bots that only open the page never do)

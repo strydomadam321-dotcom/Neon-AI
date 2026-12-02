@@ -1428,3 +1428,45 @@ button.sc-btn { font-family: inherit; } .sc-btn[hidden] { display: none; }
 .rays.r1 { animation-timing-function: steps(2100, end); }
 .rays.r2 { animation-timing-function: steps(3300, end); }
 .gridfloor { animation-timing-function: steps(90, end); }
+
+/* =====================================================================
+   Cinematic intro on the sign-in page (public/intro.js; class "intro" on <html> is set by the head script in index.html and removed by
+   intro.js in the same tick its animations start). While it is on, the scene and the card are hidden; the animations use fill:"backwards",
+   so they hold their first keyframe and nothing flashes. Helper layers below only exist while the intro runs, and their BASE state is
+   invisible (their animations make them visible), so nothing lingers if an animation ends early.
+   ===================================================================== */
+html.intro .rs-sky, html.intro .rs-sun, html.intro .rs-clouds, html.intro .rs-mtn, html.intro .rs-palm,
+html.intro .rs-horizon, html.intro .rs-ground, html.intro #fx2, html.intro #fx3, html.intro .auth-card { opacity: 0 !important; }
+
+.intro-shield { position: fixed; inset: 0; z-index: 70; cursor: pointer; }
+.intro-bar { position: fixed; left: 0; right: 0; height: clamp(38px, 9vh, 96px); background: #020008; z-index: 66; pointer-events: none; }
+.intro-bar.t { top: 0; }
+.intro-bar.b { bottom: 0; display: flex; align-items: center; justify-content: center; }
+.intro-bar span { font: 600 11px/1 var(--display); letter-spacing: .28em; text-transform: uppercase; color: rgba(255, 225, 248, .42); }
+
+/* rays + bloom sit inside .rs-sun (so they rise with it), centred on the disc */
+.intro-rays, .intro-bloom { position: absolute; left: 50%; top: 50%; pointer-events: none; opacity: 0; mix-blend-mode: screen; }
+.intro-rays { width: 280%; height: 280%; margin: -140% 0 0 -140%; }
+.intro-rays svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.intro-bloom { width: 260%; height: 260%; margin: -130% 0 0 -130%; border-radius: 50%;
+  background: radial-gradient(circle closest-side, rgba(255, 236, 200, .95) 0%, rgba(255, 170, 205, .62) 22%, rgba(255, 95, 200, .3) 48%, rgba(166, 75, 216, .12) 74%, rgba(166, 75, 216, 0) 100%); }
+/* anamorphic flare along the horizon as the sun crests it */
+.intro-flare { position: absolute; left: 4%; right: 4%; top: calc(var(--hz) - 1.5px); height: 3px; border-radius: 3px; pointer-events: none; opacity: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 214, 246, .95) 30%, #fff 50%, rgba(255, 214, 246, .95) 70%, transparent);
+  box-shadow: 0 0 18px 4px rgba(255, 120, 215, .75), 0 0 60px 14px rgba(255, 90, 200, .4); }
+
+/* the logo that lights up: built big, then scaled down onto the real one. Letters are `.il` (not `.l`) on purpose: `.no-flicker` forces
+   `.l` to opacity 1 !important, which would stop their ignition animation. Glow sizes are multiplied by --k so the glow matches the real logo once scaled. */
+.intro-logo { position: fixed; left: 0; top: 0; z-index: 68; margin: 0; pointer-events: none; transform-origin: 0 0; }
+.intro-logo .il {
+  display: inline-block;
+  --on: 0 0 calc(3px * var(--k, 1)) #fff, 0 0 calc(9px * var(--k, 1)) var(--cyan), 0 0 calc(22px * var(--k, 1)) var(--cyan), 0 0 calc(48px * var(--k, 1)) rgba(var(--a1), .7);
+  text-shadow: var(--on);
+}
+.intro-logo .il.m { --on: 0 0 calc(3px * var(--k, 1)) #fff, 0 0 calc(9px * var(--k, 1)) var(--mag), 0 0 calc(22px * var(--k, 1)) var(--mag), 0 0 calc(48px * var(--k, 1)) rgba(var(--a2), .7); color: #ffeefb; }
+:root[data-theme="retro"] .intro-logo .il.m { color: #e9feff; }
+.intro-logo .ip { position: absolute; left: -30%; right: -30%; top: -140%; bottom: -140%; z-index: -1; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(10, 2, 32, .6), rgba(10, 2, 32, .32) 55%, rgba(10, 2, 32, 0)); }   /* soft dark plate: keeps the white letters readable over the bright sun */
+.intro-tag { position: fixed; left: 0; right: 0; z-index: 68; text-align: center; pointer-events: none; text-transform: uppercase; padding-left: .5em;
+  font: 600 clamp(10px, 1.3vw, 16px)/1.2 var(--display); letter-spacing: .5em; color: #ffd9f6; text-shadow: 0 0 8px rgba(255, 95, 216, .8), 0 0 22px rgba(255, 95, 216, .45); }
+@media (max-width: 560px) { .intro-tag { letter-spacing: .3em; padding-left: .3em; } }
