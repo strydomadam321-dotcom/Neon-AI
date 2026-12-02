@@ -20,7 +20,7 @@ let config = { hasGoogle: false, mailReady: true, models: [], defaultModel: "", 
 let user = null;
 let plan = { id: "free", requested: null, owner: false, usedTokens: 0, usedClaude: 0, resetAt: null };
 const readLook = () => { try { return JSON.parse(localStorage.getItem("neon-look") || "{}") || {}; } catch { return {}; } };
-let settings = { system: "", model: "", effort: 1, retro: true, bg: true, flicker: true, gfx: readLook().gfx === "gpu" ? "gpu" : "cpu" };
+let settings = { system: "", model: "", effort: 1, retro: true, bg: true, flicker: true, intro: true, gfx: readLook().gfx === "gpu" ? "gpu" : "cpu" };
 let chats = [];          // metadata list for the sidebar: {id,title,model,created,updated}
 let bootOpen = false;   // true while the last chat is re-opened on page load
 let current = null;      // active chat (full object incl. messages)
@@ -37,7 +37,7 @@ function applyLook() {
   R.classList.toggle("no-flicker", settings.flicker === false);
   const gfxChoice = settings.gfx === "gpu" ? "gpu" : "cpu";
   R.dataset.gfx = gfxChoice;
-  try { localStorage.setItem("neon-look", JSON.stringify({ retro: !!settings.retro, bg: settings.bg !== false, flicker: settings.flicker !== false, gfx: gfxChoice })); } catch {}
+  try { localStorage.setItem("neon-look", JSON.stringify({ retro: !!settings.retro, bg: settings.bg !== false, flicker: settings.flicker !== false, intro: settings.intro !== false, gfx: gfxChoice })); } catch {}
   window.dispatchEvent(new Event("neon-look"));       // lets fx.js rebuild its canvases for the new mode
 }
 
@@ -1707,7 +1707,7 @@ function syncEffortUI() {
   document.querySelectorAll(".eff-ticks span").forEach((t, i) => t.classList.toggle("on", i === settings.effort));
 }
 let saveT = 0;
-function settingsPayload(system) { return { system: system ?? settings.system ?? "", model: els.model.value, effort: settings.effort, retro: !!settings.retro, bg: settings.bg !== false, flicker: settings.flicker !== false }; }
+function settingsPayload(system) { return { system: system ?? settings.system ?? "", model: els.model.value, effort: settings.effort, retro: !!settings.retro, bg: settings.bg !== false, flicker: settings.flicker !== false, intro: settings.intro !== false }; }
 function saveSettingsQuiet() { clearTimeout(saveT); saveT = setTimeout(() => api("/api/settings", { method: "PUT", body: settingsPayload() }).then((r) => { if (r?.settings) settings = { ...settings, ...r.settings }; }).catch(() => {}), 400); }
 function setEffort(v) { settings.effort = Math.max(0, Math.min(3, Number(v))); syncEffortUI(); saveSettingsQuiet(); }
 function toggleEff(open = !eff.root.classList.contains("open")) {
@@ -1729,18 +1729,19 @@ els.model.onchange = () => {
 document.querySelectorAll(".chip").forEach((c) => (c.onclick = () => sendMessage(c.querySelector("span").textContent)));
 
 // Settings are drafts: nothing is applied or saved until you press Save.
-const setFields = { retro: $("optRetro"), bg: $("optBg"), flicker: $("optFlicker"), sys: $("sysPrompt"), gfxCpu: $("optGfxCpu"), gfxGpu: $("optGfxGpu") };
+const setFields = { retro: $("optRetro"), bg: $("optBg"), flicker: $("optFlicker"), intro: $("optIntro"), sys: $("sysPrompt"), gfxCpu: $("optGfxCpu"), gfxGpu: $("optGfxGpu") };
 const draftGfx = () => (setFields.gfxGpu.checked ? "gpu" : "cpu");
 function fillSettings() {
   setFields.retro.checked = !!settings.retro;
   setFields.bg.checked = settings.bg !== false;
   setFields.flicker.checked = settings.flicker !== false;
+  setFields.intro.checked = settings.intro !== false;
   setFields.sys.value = settings.system || "";
   setFields.gfxGpu.checked = settings.gfx === "gpu"; setFields.gfxCpu.checked = settings.gfx !== "gpu";
 }
 const isDirty = () =>
   setFields.retro.checked !== !!settings.retro || setFields.bg.checked !== (settings.bg !== false) ||
-  setFields.flicker.checked !== (settings.flicker !== false) || setFields.sys.value.trim() !== (settings.system || "").trim() ||
+  setFields.flicker.checked !== (settings.flicker !== false) || setFields.intro.checked !== (settings.intro !== false) || setFields.sys.value.trim() !== (settings.system || "").trim() ||
   draftGfx() !== (settings.gfx === "gpu" ? "gpu" : "cpu");
 function updateUnsaved() {
   const bar = $("unsaved"), dirty = isDirty();
@@ -1780,7 +1781,7 @@ function closeSettings(force = false) {
 async function saveDraft() {
   try {
     const r = await api("/api/settings", { method: "PUT", body: {
-      ...settingsPayload(setFields.sys.value.trim()), retro: setFields.retro.checked, bg: setFields.bg.checked, flicker: setFields.flicker.checked,
+      ...settingsPayload(setFields.sys.value.trim()), retro: setFields.retro.checked, bg: setFields.bg.checked, flicker: setFields.flicker.checked, intro: setFields.intro.checked,
     } });
     settings = { ...settings, ...r.settings, gfx: draftGfx() }; applyLook(); updateUnsaved(); return true;
   } catch (err) { toast(err.message, "err"); return false; }
@@ -1901,7 +1902,7 @@ addEventListener("focus", syncNow);
 // ---------- boot ----------
 async function enterApp(data) {
   try { const t = Number(sessionStorage.getItem("neon-oauth")); if (t) { sessionStorage.removeItem("neon-oauth"); if (Date.now() - t < 10 * 60e3) { location.replace("/oauth/continue"); return; } } } catch {}
-  user = data.user; plan = data.plan || plan; settings = { system: "", model: "", effort: config.defaultEffort ?? 1, retro: true, bg: true, flicker: true, ...(data.settings || {}), gfx: readLook().gfx === "gpu" ? "gpu" : "cpu" };
+  user = data.user; plan = data.plan || plan; settings = { system: "", model: "", effort: config.defaultEffort ?? 1, retro: true, bg: true, flicker: true, intro: true, ...(data.settings || {}), gfx: readLook().gfx === "gpu" ? "gpu" : "cpu" };
   $("auth").classList.add("hidden"); $("app").classList.remove("hidden"); document.body.classList.add("in-app"); applyLook();
   try { localStorage.setItem("neon-in", "1"); } catch {}         // signed in: the next page load skips the intro (so it never sits on a dark screen while we check)
   $("meName").textContent = user.username; paintAvatar($("meAvatar"), user.username, user.picture);

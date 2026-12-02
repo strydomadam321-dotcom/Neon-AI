@@ -14,7 +14,7 @@ try { var L = JSON.parse(localStorage.getItem("neon-look") || "{}"), R = documen
 // Cinematic intro (public/intro.js): only for signed-out visits to the plain sign-in page, with the retro scene and background animations on, and no reduced-motion setting.
 // "neon-in" is set while signed in, so a signed-in reload never sits on a dark screen waiting for the check. The timer is only a safety net.
 try { var I = JSON.parse(localStorage.getItem("neon-look") || "{}");
-  if (I.retro !== false && I.bg !== false && location.pathname === "/" && localStorage.getItem("neon-in") !== "1" && !/[?&](oauth|signup|auth_error|welcome|billing)\b/.test(location.search) && !(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) {
+  if (I.retro !== false && I.bg !== false && I.intro !== false && location.pathname === "/" && localStorage.getItem("neon-in") !== "1" && !/[?&](oauth|signup|auth_error|welcome|billing)\b/.test(location.search) && !(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) {
     document.documentElement.classList.add("intro"); setTimeout(function () { document.documentElement.classList.remove("intro"); }, 15000); } } catch (e) {}
 </script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2300e5ff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 2 3 14h9l-1 8 10-12h-9Z'/%3E%3C/svg%3E">
@@ -395,6 +395,10 @@ try { var I = JSON.parse(localStorage.getItem("neon-look") || "{}");
         <label class="set-row toggle">
           <div class="txt"><b>Flickering neon text</b><span>The glitchy flicker on the NEON AI logo</span></div>
           <input type="checkbox" id="optFlicker" role="switch"><span class="sw"></span>
+        </label>
+        <label class="set-row toggle">
+          <div class="txt"><b>Sunrise intro</b><span>The short cinematic sunrise before the sign-in page when you're signed out</span></div>
+          <input type="checkbox" id="optIntro" role="switch"><span class="sw"></span>
         </label>
       </section>
 

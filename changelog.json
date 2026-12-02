@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.1.1",
+    "date": "2 December 2026",
+    "title": "NEON AI V3.1.1",
+    "tag": "Update",
+    "items": [
+      {
+        "icon": "🌅",
+        "text": "<b>Sunrise intro switch.</b> Settings > Appearance now has a \"Sunrise intro\" toggle, so you can turn off the entrance animation on the sign-in page."
+      }
+    ]
+  },
+  {
     "version": "3.1",
     "date": "2 December 2026",
     "title": "NEON AI V3.1",

@@ -1108,7 +1108,7 @@ app.get("/api/me", requireAuth, wrap(async (req, res) => res.json(await mePayloa
 
 app.put("/api/settings", requireAuth, small, wrap(async (req, res) => {
   const cur = req.user.settings || {};
-  const { system, model, effort, retro, bg, flicker } = req.body || {};
+  const { system, model, effort, retro, bg, flicker, intro } = req.body || {};
   const bool = (v, d) => (typeof v === "boolean" ? v : typeof cur[d.key] === "boolean" ? cur[d.key] : d.def);
   const s = {
     system: typeof system === "string" ? system.slice(0, 4000) : cur.system || "",
@@ -1117,6 +1117,7 @@ app.put("/api/settings", requireAuth, small, wrap(async (req, res) => {
     retro: bool(retro, { key: "retro", def: true }),
     bg: bool(bg, { key: "bg", def: true }),
     flicker: bool(flicker, { key: "flicker", def: true }),
+    intro: bool(intro, { key: "intro", def: true }),
   };
   await q("update users set settings = $1 where id = $2", [s, req.user.id]);
   res.json({ settings: s });
