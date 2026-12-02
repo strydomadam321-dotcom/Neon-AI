@@ -41,12 +41,12 @@ const DEFAULT_MODEL = process.env.DEFAULT_MODEL || (MODELS.some((m) => m.id === 
 // (users.plan_requested) and the account runs on Free. Set a user's real plan by hand with
 //   update users set plan = 'max' where username_lc = '...';   (free | spark | plus | max)
 // OWNER_USERNAMES (comma separated) always get full access.
-// Limits per 12-hour window. Everyone gets the STANDARD allowance, which is a quarter of the FULL one. A dev can switch an account to FULL usage
-// (a person asks for it with the "More usage" ticket). Dev accounts and Spark/Max have no limit on what they cover.
-const FULL_FREE_GEMINI_TOKENS = 25000, FULL_PLUS_CLAUDE_MSGS = 50, USAGE_DIVISOR = 4;
+// Limits per 12-hour window. The FREE plan's Gemini allowance is a quarter of what it was: STANDARD for everyone, FULL (the old amount) for accounts a dev
+// switches to full usage after a "More usage" ticket. The Plus plan's 50 Claude messages are NOT reduced for anyone. Dev accounts and Spark/Max have no limit on what they cover.
+const FULL_FREE_GEMINI_TOKENS = 25000, USAGE_DIVISOR = 4;
 const FREE_GEMINI_TOKENS_PER_DAY = Math.floor(FULL_FREE_GEMINI_TOKENS / USAGE_DIVISOR);       // 6,250: the standard allowance
-const PLUS_CLAUDE_MSGS_PER_DAY = Math.floor(FULL_PLUS_CLAUDE_MSGS / USAGE_DIVISOR);           // 12
-const limitsFor = (u) => (u && u.full_usage ? { gemini: FULL_FREE_GEMINI_TOKENS, claude: FULL_PLUS_CLAUDE_MSGS, full: true } : { gemini: FREE_GEMINI_TOKENS_PER_DAY, claude: PLUS_CLAUDE_MSGS_PER_DAY, full: false });
+const PLUS_CLAUDE_MSGS_PER_DAY = 50;                                                          // always 50, standard or full
+const limitsFor = (u) => (u && u.full_usage ? { gemini: FULL_FREE_GEMINI_TOKENS, claude: PLUS_CLAUDE_MSGS_PER_DAY, full: true } : { gemini: FREE_GEMINI_TOKENS_PER_DAY, claude: PLUS_CLAUDE_MSGS_PER_DAY, full: false });
 const PLAN_IDS = ["free", "spark", "plus", "max"];
 const PLANS = [
   { id: "free", name: "Free", price: 0, tag: "Try it out", gemini: `${FREE_GEMINI_TOKENS_PER_DAY.toLocaleString("en-US")} tokens / 12h`, claude: "none" },
@@ -532,7 +532,7 @@ const big = express.json({ limit: "45mb" });
 // Strudel Clicker (a separate site from the NEON AI team): the button and pop-up always go to its own subdomain. STRUDEL_URL can override it.
 const strudelUrl = process.env.STRUDEL_URL || "https://strudel-clicker.freestudyresources.org/";
 app.get("/api/config", (req, res) => {
-  res.json({ models: MODELS, defaultModel: DEFAULT_MODEL, plans: PLANS, freeTokens: FREE_GEMINI_TOKENS_PER_DAY, plusClaudeMsgs: PLUS_CLAUDE_MSGS_PER_DAY, fullFreeTokens: FULL_FREE_GEMINI_TOKENS, fullPlusClaudeMsgs: FULL_PLUS_CLAUDE_MSGS, paymentsLive: !!STRIPE_KEY && STRIPE_LIVE, hasKey: !!process.env.ANTHROPIC_API_KEY, signupsOpen: SIGNUPS_OPEN, hasGemini: !!GEMINI_KEY, hasGoogle: !!(GOOGLE_ID && GOOGLE_SECRET), mailReady: MAIL_READY, legalVersion: LEGAL_VERSION, version: CHANGELOG[0]?.version || "1", changelog: CHANGELOG.slice(0, 6), defaultEffort: DEFAULT_EFFORT, strudelUrl });
+  res.json({ models: MODELS, defaultModel: DEFAULT_MODEL, plans: PLANS, freeTokens: FREE_GEMINI_TOKENS_PER_DAY, plusClaudeMsgs: PLUS_CLAUDE_MSGS_PER_DAY, fullFreeTokens: FULL_FREE_GEMINI_TOKENS, paymentsLive: !!STRIPE_KEY && STRIPE_LIVE, hasKey: !!process.env.ANTHROPIC_API_KEY, signupsOpen: SIGNUPS_OPEN, hasGemini: !!GEMINI_KEY, hasGoogle: !!(GOOGLE_ID && GOOGLE_SECRET), mailReady: MAIL_READY, legalVersion: LEGAL_VERSION, version: CHANGELOG[0]?.version || "1", changelog: CHANGELOG.slice(0, 6), defaultEffort: DEFAULT_EFFORT, strudelUrl });
 });
 
 const USER_RE = /^[A-Za-z0-9_.-]{3,24}$/;
@@ -1559,9 +1559,10 @@ app.post("/api/chat", requireAuth, big, async (req, res) => {
     block = plan === "plus" ? "Opus is included with the Max plan. Pick Sonnet or Haiku, or upgrade to Max."
       : "Claude models are part of the Plus and Max plans. Pick a Gemini model, or upgrade your plan.";
   } else if (plan === "plus" && use.claude >= lim.claude) {
-    block = `You've used your ${lim.claude} Claude messages on Plus. They reset in ${resetIn(use.resetAt)}. Use Gemini (unlimited)${lim.full ? "" : ", or use the \"More usage\" button at the top to ask for more"}.`;
+    block = `You've used your ${lim.claude} Claude messages on Plus. They reset in ${resetIn(use.resetAt)}. Use Gemini (unlimited), or upgrade to Max for unlimited Claude.`;
   }
-  if (block) return res.status(403).json({ error: block, upgrade: true, usageLimit: /used your/.test(block), full: lim.full, resetAt: use.resetAt });
+  const claudeBlock = plan === "plus" && /Claude messages on Plus/.test(block);       // asking for "more usage" doesn't change the Plus Claude limit, so no request offer for it
+  if (block) return res.status(403).json({ error: block, upgrade: true, usageLimit: /used your/.test(block), full: lim.full || claudeBlock, resetAt: use.resetAt });
 
   res.writeHead(200, {
     "Content-Type": "text/event-stream",

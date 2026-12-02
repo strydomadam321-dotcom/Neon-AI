@@ -63,16 +63,17 @@ const dev = await mkUser("dev", { email: "strydomadam321@gmail.com" }), sam = aw
 // ================= the new, smaller limits =================
 {
   const c = (await hit(A, "/api/config")).json;
-  ok(c.freeTokens === 6250 && c.plusClaudeMsgs === 12 && c.fullFreeTokens === 25000 && c.fullPlusClaudeMsgs === 50, "config: standard 6,250 tokens / 12 Claude messages (a quarter), full 25,000 / 50");
+  ok(c.freeTokens === 6250 && c.plusClaudeMsgs === 50 && c.fullFreeTokens === 25000, "config: Free standard 6,250 tokens (a quarter of 25,000), full 25,000; Plus keeps 50 Claude messages");
   ok(c.plans.find((p) => p.id === "free").gemini === "6,250 tokens / 12h", "the Free plan text shows 6,250");
   const me = (await hit(A, "/api/me", { token: sam.token })).json;
-  ok(me.plan.limits.gemini === 6250 && me.plan.limits.claude === 12 && me.plan.limits.full === false && me.user.email === "sam@ut.test", "/api/me gives the account its own limits (and its email, for prefilling the request form)");
+  ok(me.plan.limits.gemini === 6250 && me.plan.limits.claude === 50 && me.plan.limits.full === false && me.user.email === "sam@ut.test", "/api/me gives the account its own limits (and its email, for prefilling the request form)");
   await setUsage(sam, 6249); const a = await chat(A, sam); ok(!isLimit(a), "at 6,249 tokens a Free user can still chat");
   await setUsage(sam, 6250); const b = await chat(A, sam);
   ok(isLimit(b) && b.json.full === false && b.json.upgrade === true && !!b.json.resetAt && /6,250/.test(b.json.error) && /More usage/.test(b.json.error), "at 6,250 they're blocked: the answer says so, mentions the More usage button, and carries the reset time");
   await setUsage(sam, 24000); ok(isLimit(await chat(A, sam)), "the old 25,000 limit no longer applies to them");
-  await setUsage(plus, 0, 11); ok(!isLimit(await chat(A, plus, "claude-sonnet-5-5")), "Plus: 11 Claude messages is still fine");
-  await setUsage(plus, 0, 12); const p12 = await chat(A, plus, "claude-sonnet-5-5"); ok(isLimit(p12) && /12 Claude messages/.test(p12.json.error), "Plus: 12 Claude messages is the new limit");
+  await setUsage(plus, 0, 49); ok(!isLimit(await chat(A, plus, "claude-sonnet-5-5")), "Plus: 49 Claude messages is still fine");
+  await setUsage(plus, 0, 50); const p50 = await chat(A, plus, "claude-sonnet-5-5"); ok(isLimit(p50) && /50 Claude messages/.test(p50.json.error) && p50.json.full === true && !/More usage/.test(p50.json.error), "Plus: the Claude limit is still 50, and the answer doesn't offer a request that wouldn't change it");
+  ok((await hit(A, "/api/me", { token: plus.token })).json.plan.limits.claude === 50, "Plus accounts report 50 Claude messages");
   await setUsage(dev, 999999); ok(!isLimit(await chat(A, dev)), "dev accounts are never limited");
   // an account that was approved in the beta gets the same new limit as everyone
   const beta = await mkUser("beta"); await sql("insert into signup_approvals(email_norm, email, status, expires_at) values('beta@ut.test','beta@ut.test','used', now() + interval '1 day') on conflict do nothing");
@@ -97,7 +98,7 @@ let ticketId;
   ok((await hit(A, `/api/dev/accounts/${sam.id}/usage`, { method: "POST", body: { full: true } })).status === 401, "signed-out visitors can't either");
   const g = await hit(A, `/api/dev/accounts/${sam.id}/usage`, { method: "POST", token: dev.token, body: { full: true } }); ok(g.status === 200 && g.json.full === true, "a dev can grant full usage");
   ok(/got full usage/.test(A.log()), "the grant is logged");
-  const me = (await hit(A, "/api/me", { token: sam.token })).json; ok(me.plan.limits.gemini === 25000 && me.plan.limits.claude === 50 && me.plan.limits.full === true, "their limits are now the full ones");
+  const me = (await hit(A, "/api/me", { token: sam.token })).json; ok(me.plan.limits.gemini === 25000 && me.plan.limits.claude === 50 && me.plan.limits.full === true, "their Gemini limit is now the full 25,000 (Claude stays 50)");
   await setUsage(sam, 6250); ok(!isLimit(await chat(A, sam)), "6,250 tokens no longer blocks them");
   await setUsage(sam, 25000); const b = await chat(A, sam); ok(isLimit(b) && b.json.full === true && /25,000/.test(b.json.error) && !/More usage/.test(b.json.error), "at 25,000 they're blocked, and the message no longer offers to ask for more");
   const l = (await hit(A, "/api/dev/tickets", { token: dev.token })).json; ok(l.tickets.find((x) => x.id === ticketId).usage.full === true, "the inbox now shows 'full usage'");

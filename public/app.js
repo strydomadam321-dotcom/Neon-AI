@@ -16,7 +16,7 @@ const ls = {
 };
 
 // ---------- state ----------
-let config = { hasGoogle: false, mailReady: true, models: [], defaultModel: "", plans: [], freeTokens: 25000, plusClaudeMsgs: 50, hasKey: true, hasGemini: false, defaultEffort: 1 };
+let config = { hasGoogle: false, mailReady: true, models: [], defaultModel: "", plans: [], freeTokens: 6250, plusClaudeMsgs: 50, hasKey: true, hasGemini: false, defaultEffort: 1 };
 let user = null;
 let plan = { id: "free", requested: null, owner: false, usedTokens: 0, usedClaude: 0, resetAt: null };
 const readLook = () => { try { return JSON.parse(localStorage.getItem("neon-look") || "{}") || {}; } catch { return {}; } };
@@ -603,7 +603,7 @@ function renderUsage() {
   const btn = $("usageBtn"); if (!user) return;
   const { top, rows } = usageInfo(), dev = !!user.dev;
   btn.hidden = false;
-  $("usageReq").hidden = dev || !!plan.limits?.full || !rows.some((r) => r.on && r.limit);       // only people with a limit that can still be raised see it
+  $("usageReq").hidden = dev || !!plan.limits?.full || plan.id !== "free";       // only Free accounts on the standard Gemini allowance can ask for more
   if (dev) { const t = devTier(); btn.innerHTML = `<span class="inf ${t ? "" : "rainbow"}" style="${t ? "--ic:" + t.color : ""}">∞</span>`; btn.title = "Developer · " + plan.usedTokens.toLocaleString() + " Gemini tokens today"; }
   else if (top) {
     const C = 2 * Math.PI * 10, col = top.pct >= 85 ? "#ff5c7a" : top.pct >= 60 ? "#ffb347" : "var(--cyan)";
