@@ -581,6 +581,14 @@ function closeWhatsNew() {
 }
 // While the Clash of Strudels pop-up is due it takes the update log's place: this version's log counts as seen, so only the Clash pop-up shows.
 function clashDue() { try { return (Number(localStorage.getItem(clashKey())) || 0) < CLASH_MAX && !sessionStorage.getItem(clashKey()); } catch { return false; } }
+// Top-bar announcement strip (a message from the team, separate from the update log): springs open under the top bar while the server says it is live, closes itself when time is up.
+let anncTimer = 0;
+function applyAnnouncement() {
+  const a = config.announcement, el = $("annc"); clearTimeout(anncTimer);
+  const left = a && a.end ? a.end - Date.now() : 0;
+  if (left > 0) { setTimeout(() => el.classList.add("open"), 700); anncTimer = setTimeout(() => el.classList.remove("open"), Math.min(left, 2 ** 31 - 1)); }
+  else el.classList.remove("open");
+}
 function maybeWhatsNew() { if (user && config.version && clashDue()) { try { ls.set(wnKey("seen"), config.version); } catch {} setTimeout(() => maybePromo(), 900); return; } if (!user || !config.version || !(config.changelog || []).length || ls.get(wnKey("nolog")) || ls.get(wnKey("seen")) === config.version) { setTimeout(() => maybePromo(), 1200); return; } setTimeout(() => openWhatsNew(false), 700); }
 // ---------- "try my new website": shows on 3 separate visits (the first time they see it, then two more visits), with no way to switch it off ----------
 function applyStrudel() {       // the server decides which address to use (the subdomain once it works)
@@ -1942,6 +1950,7 @@ async function enterApp(data) {
   retitleOld();
   clearInterval(syncTimer);
   syncTimer = setInterval(syncNow, 25000);
+  applyAnnouncement();
   if (!plan.chosen && !user.dev) openPlans(true);               // first time in: the plan pop-up comes before anything else
   else maybeWhatsNew();
 }
@@ -1951,6 +1960,7 @@ async function enterApp(data) {
   if (oauthFlag) { try { sessionStorage.setItem("neon-oauth", String(Date.now())); } catch {} }      // "Continue with NEON AI" from another site: after signing in we go back to /oauth/continue
   if (authErr || welcome || billing || signupTok || oauthFlag) history.replaceState(null, "", location.pathname);
   try { config = await (await fetch("/api/config")).json(); } catch {}
+  if (config.announcement) config.announcement.end = Date.now() + config.announcement.left;     // the server sends how long is left, so a wrong clock on this device does not matter
   applyStrudel();
   try {
     const data = await api("/api/me", { noAuthRedirect: true });

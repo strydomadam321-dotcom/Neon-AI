@@ -275,6 +275,9 @@ create table if not exists video_progress(
 );
 create table if not exists meta(key text primary key, done_at timestamptz not null default now());
 `);
+// Top-bar announcement ("Clash of Strudels progress was wiped"): it stays up for 12 hours from the first start of the deploy that added it (the start time is kept in meta, so restarts don't extend it).
+await q("insert into meta(key) values('announce-clash-wipe') on conflict do nothing");
+const ANNOUNCE_END = new Date((await q("select done_at from meta where key = 'announce-clash-wipe'")).rows[0].done_at).getTime() + 12 * 3600e3;
 // one-time reset requested by the owner: removes every account, chat and session, once
 {
   const r = await q("insert into meta(key) values('reset-2026-11-plans') on conflict do nothing returning key");
@@ -533,7 +536,7 @@ const big = express.json({ limit: "45mb" });
 // Strudel Clicker (a separate site from the NEON AI team): the button and pop-up always go to its own subdomain. STRUDEL_URL can override it.
 const strudelUrl = process.env.STRUDEL_URL || "https://strudel-clicker.freestudyresources.org/";
 app.get("/api/config", (req, res) => {
-  res.json({ models: MODELS, defaultModel: DEFAULT_MODEL, plans: PLANS, freeTokens: FREE_GEMINI_TOKENS_PER_DAY, plusClaudeMsgs: PLUS_CLAUDE_MSGS_PER_DAY, fullFreeTokens: FULL_FREE_GEMINI_TOKENS, paymentsLive: !!STRIPE_KEY && STRIPE_LIVE, hasKey: !!process.env.ANTHROPIC_API_KEY, signupsOpen: SIGNUPS_OPEN, hasGemini: !!GEMINI_KEY, hasGoogle: !!(GOOGLE_ID && GOOGLE_SECRET), mailReady: MAIL_READY, legalVersion: LEGAL_VERSION, version: CHANGELOG[0]?.version || "1", changelog: CHANGELOG.slice(0, 6), defaultEffort: DEFAULT_EFFORT, strudelUrl });
+  res.json({ models: MODELS, defaultModel: DEFAULT_MODEL, plans: PLANS, freeTokens: FREE_GEMINI_TOKENS_PER_DAY, plusClaudeMsgs: PLUS_CLAUDE_MSGS_PER_DAY, fullFreeTokens: FULL_FREE_GEMINI_TOKENS, paymentsLive: !!STRIPE_KEY && STRIPE_LIVE, hasKey: !!process.env.ANTHROPIC_API_KEY, signupsOpen: SIGNUPS_OPEN, hasGemini: !!GEMINI_KEY, hasGoogle: !!(GOOGLE_ID && GOOGLE_SECRET), mailReady: MAIL_READY, legalVersion: LEGAL_VERSION, version: CHANGELOG[0]?.version || "1", changelog: CHANGELOG.slice(0, 6), defaultEffort: DEFAULT_EFFORT, strudelUrl, announcement: Date.now() < ANNOUNCE_END ? { id: "clash-wipe", left: ANNOUNCE_END - Date.now() } : null });
 });
 
 const USER_RE = /^[A-Za-z0-9_.-]{3,24}$/;

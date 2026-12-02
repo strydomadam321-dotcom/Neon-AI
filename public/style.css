@@ -1370,6 +1370,20 @@ body.in-app .rs-dim { opacity: 1; }
 :root[data-gfx="gpu"] .clash-go { animation: clashglow 1.8s ease-in-out infinite alternate; }
 @keyframes clashglow { to { box-shadow: 0 0 34px rgba(255, 95, 216, .85), 0 0 56px rgba(61, 240, 255, .3); } }
 
+/* ---------- announcement strip under the top bar ---------- */
+#annc { position: relative; z-index: 29; }
+.annc-bar { display: flex; align-items: center; gap: 10px; padding: 9px 20px; border-bottom: 1px solid rgba(255, 209, 102, .35); font-size: 13.5px; line-height: 1.45;
+  background: linear-gradient(90deg, rgba(255, 95, 216, .16), rgba(255, 209, 102, .13) 55%, rgba(61, 240, 255, .1)), rgba(var(--deep), .6); }
+.annc-ic { color: #ffd166; width: 18px; height: 18px; }
+.annc-tag { flex: none; font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; padding: 3px 8px; border-radius: 99px; color: #1a0630; background: #ffd166; }
+.annc-txt { flex: 1; min-width: 0; color: var(--txt); }
+.annc-txt b { font-weight: 800; }
+.a-game { background: linear-gradient(90deg, #ff5fd8, #3df0ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.a-warn { color: #ffd166; } .a-bad { color: #ff6b8b; } .a-mp { color: #3df0ff; }
+.annc-go { flex: none; font-weight: 800; font-size: 12.5px; text-decoration: none; color: #fff; padding: 6px 12px; border-radius: 10px; background: linear-gradient(120deg, #ff5fd8, #8b5cf6); box-shadow: 0 0 14px rgba(255, 95, 216, .4); transition: transform .2s, filter .2s; }
+.annc-go:hover { transform: translateY(-1px); filter: brightness(1.1); }
+@media (max-width: 700px) { .annc-bar { flex-wrap: wrap; padding: 9px 12px; gap: 6px 8px; } .annc-txt { flex-basis: 100%; order: 3; } .annc-go { margin-left: auto; } }
+
 /* ---------- disable button, OAuth clients ---------- */
 .acc-acts { display: inline-flex; gap: 4px; }
 .acc-ban { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; cursor: pointer; color: var(--dim); background: transparent; border: 1px solid transparent; transition: color .2s, background .2s, border-color .2s; }

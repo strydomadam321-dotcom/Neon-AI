@@ -315,6 +315,13 @@ try { var I = JSON.parse(localStorage.getItem("neon-look") || "{}");
         </div>
       </div>
     </header>
+    <!-- announcement strip (not the update log): shown by applyAnnouncement() while the server says it is live -->
+    <div id="annc" class="collapse plain" aria-live="polite"><div class="collapse-in"><div class="annc-bar" role="status">
+      <svg class="ic annc-ic"><use href="#i-alert"/></svg>
+      <span class="annc-tag">Announcement</span>
+      <span class="annc-txt">Played <b class="a-game">Clash of Strudels</b> yesterday? You'll need to <b class="a-warn">restart</b>: <b class="a-bad">all progress was wiped</b> when <b class="a-mp">multiplayer</b> was added. Thanks for playing!</span>
+      <a class="annc-go" href="https://clash-of-strudels.freestudyresources.org/" target="_blank" rel="noopener noreferrer">Play again</a>
+    </div></div></div>
 
     <div id="messages" class="messages">
       <div id="empty" class="empty">
