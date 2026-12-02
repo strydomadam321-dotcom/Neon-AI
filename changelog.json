@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.0.2",
+    "date": "2 December 2026",
+    "title": "NEON AI V3.0.2",
+    "tag": "Update",
+    "items": [
+      {
+        "icon": "🪟",
+        "text": "<b>Google sign-in in a small window.</b> <b>Continue with Google</b> now opens Google in a pop-up and brings you straight back, instead of taking the whole page away. (On phones it works as before.)"
+      }
+    ]
+  },
+  {
     "version": "3.0.1",
     "date": "2 December 2026",
     "title": "NEON AI V3.0.1",

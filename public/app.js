@@ -226,13 +226,35 @@ $("resendBtn2").onclick = async () => {
   finally { $("resendBtn2").disabled = false; }
 };
 let googleWatch = 0;
-function googleBusy(on) {
+function googleBusy(on, label, watch = true) {
   clearTimeout(googleWatch);
   [$("googleBtn"), $("googleBtn2")].forEach((x) => {
     x.disabled = on; x.classList.toggle("busy", on);
-    const t = x.querySelector("span"); if (t) t.textContent = on ? "Opening Google…" : "Continue with Google";
+    const t = x.querySelector("span"); if (t) t.textContent = on ? (label || "Opening Google…") : "Continue with Google";
   });
-  if (on) googleWatch = setTimeout(() => { googleBusy(false); toast("Google is taking too long. Please try again.", "err"); }, 12000);   // never leave the button stuck
+  if (on && watch) googleWatch = setTimeout(() => { googleBusy(false); toast("Google is taking too long. Please try again.", "err"); }, 12000);   // never leave the button stuck
+}
+// "Continue with Google" opens Google's own sign-in in a small window (like most big sites) instead of taking the whole page away. Phones, and browsers that block the
+// pop-up, keep the full-page redirect. The pop-up tells this tab how it went through a BroadcastChannel (localStorage as a backup), see popupDone() in server.js.
+const popupWanted = () => innerWidth >= 700 && !matchMedia("(pointer: coarse)").matches;
+function openGooglePopup() {
+  if (!popupWanted()) return null;
+  const w = 500, h = 660, l = Math.max(0, Math.round(screenX + (outerWidth - w) / 2)), t = Math.max(0, Math.round(screenY + (outerHeight - h) / 2.5));
+  let pop = null; try { pop = window.open("about:blank", "neon-google", `popup=yes,width=${w},height=${h},left=${l},top=${t}`); } catch {}
+  if (!pop || pop.closed) return null;
+  try { pop.document.write('<!doctype html><title>Sign in with Google</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0220;color:#e9dcff;font:15px system-ui,sans-serif">Opening Google…</body>'); pop.document.close(); } catch {}
+  return pop;
+}
+function googleResult(id, pop) {          // resolves with the message from the pop-up, or null when the person closed it first
+  return new Promise((resolve) => {
+    let bc = null, iv = 0;
+    const done = (m) => { clearInterval(iv); try { bc && bc.close(); } catch {} removeEventListener("storage", onStorage); resolve(m); };
+    const take = (m) => { if (m && m.id === id) done(m); };
+    const onStorage = (e) => { if (e.key === "neon-google-msg" && e.newValue) { try { take(JSON.parse(e.newValue)); } catch {} } };
+    try { bc = new BroadcastChannel("neon-google"); bc.onmessage = (e) => take(e.data); } catch {}
+    addEventListener("storage", onStorage);
+    iv = setInterval(() => { if (pop.closed) setTimeout(() => done(null), 900); }, 500);       // closed by the person (a message sent just before the window closes still gets its moment)
+  });
 }
 function needAgree() {
   if ($("agree").checked) return false;
@@ -245,12 +267,25 @@ async function googleGo() {
   if (!config.hasGoogle) { toast("Google sign-in isn't set up yet.", "err"); return; }
   if (mode === "signup" && needAgree()) return;                          // creating an account needs the Terms ticked
   googleBusy(true);
+  const pop = openGooglePopup(), popId = pop ? Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => x.toString(36).padStart(2, "0")).join("") : "";   // opened right now, inside the click, so it isn't blocked
   try {
     const body = { remember: $("remember").checked };
+    if (pop) body.popup = popId;
     if (mode === "signup") { body.username = authEls.user.value.trim(); body.password = authEls.pass.value; body.agree = true; }   // the username they chose is kept
     const d = await api("/api/auth/google/start", { method: "POST", noAuthRedirect: true, body });
-    location.href = d.url;
+    if (!pop) { location.href = d.url; return; }
+    try { pop.location.href = d.url; } catch { pop.close(); location.href = d.url; return; }
+    googleBusy(true, "Waiting for Google…", false);
+    const m = await googleResult(popId, pop);
+    googleBusy(false); try { pop.close(); } catch {}
+    if (!m) return;                                                  // they closed the window: nothing to report
+    window.focus();
+    if (m.error) { toast(m.error, "err"); return; }
+    const data = await api("/api/me", { noAuthRedirect: true });
+    await enterApp(data);
+    if (m.created) toast("Account created with Google. Welcome aboard.");
   } catch (err) {
+    try { pop && pop.close(); } catch {}
     googleBusy(false);
     if (err.field === "closed") { config.signupsOpen = false; dropApproval(); setMode("signup"); return; }
     if (err.field === "username" || err.field === "password") { goStep(1); setTimeout(() => fieldErr(err.field === "username" ? "fUser" : "fPass", err.message), 300); }

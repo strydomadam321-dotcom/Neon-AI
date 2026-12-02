@@ -881,6 +881,20 @@ function sealPw(pw) { const iv = crypto.randomBytes(12), c = crypto.createCipher
 function openPw(v) { const b = Buffer.from(String(v).slice(4), "base64"), d = crypto.createDecipheriv("aes-256-gcm", sealKey(), b.subarray(0, 12)); d.setAuthTag(b.subarray(12, 28)); return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString("utf8"); }
 const googleRedirectUri = (req) => process.env.GOOGLE_REDIRECT_URI || `${req.protocol}://${req.get("host")}/api/auth/google/callback`;
 const authFail = (res, msg) => res.redirect("/?auth_error=" + encodeURIComponent(msg));
+const outerAuthFail = authFail;
+// "Continue with Google" can run in a small pop-up window (like most big sites). The pop-up carries an id in the cookie neon_gp; when Google sends it back here, this page
+// tells the original tab (BroadcastChannel, with localStorage as a backup) and closes itself. Without the cookie the old full-page redirects are used.
+const GPCOOKIE = "neon_gp", POPUP_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
+const popupDone = (res, id, payload) => {
+  const msg = JSON.stringify({ id, ...payload }).replace(/</g, "\\u003c"), txt = payload.ok ? "You're signed in. This window will close." : (payload.error || "Something went wrong.");
+  res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" }).type("html").send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NEON AI</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:#0b0220;color:#e9dcff;font:15px/1.5 system-ui,sans-serif;text-align:center}a{color:#ff7ae6}</style></head><body><div><p>${escHtml(txt)}</p><p><a href="/">Back to NEON AI</a></p></div><script>
+(function () { var m = ${msg};
+  try { var bc = new BroadcastChannel("neon-google"); bc.postMessage(m); bc.close(); } catch (e) {}
+  try { localStorage.setItem("neon-google-msg", JSON.stringify(Object.assign({ t: Date.now() }, m))); } catch (e) {}
+  setTimeout(function () { window.close(); }, 200);
+})();
+</script></body></html>`);
+};
 const isHttps = (u) => typeof u === "string" && /^https:\/\/[^\s]{1,500}$/.test(u);
 
 // The page asks for the Google link with a POST, so a username and password chosen in the sign-up form travel safely (never in a URL)
@@ -888,6 +902,7 @@ app.post("/api/auth/google/start", small, wrap(async (req, res) => {
   if (!GOOGLE_ID || !GOOGLE_SECRET) return res.status(503).json({ error: "Google sign-in isn't set up yet." });
   if (limited("gstart:" + req.ip, 30, 60 * 60e3)) return res.status(429).json({ error: "Too many attempts. Try again later." });
   const { username, password, remember } = req.body || {};
+  const popupId = typeof req.body?.popup === "string" && POPUP_ID_RE.test(req.body.popup) ? req.body.popup : "";
   let name = null, hash = null, ap = null;
   if (username !== undefined || password !== undefined) {   // creating an account: they picked a username and password first
     ap = SIGNUPS_OPEN ? null : await approvalFor(req);
@@ -902,6 +917,7 @@ app.post("/api/auth/google/start", small, wrap(async (req, res) => {
   await q("delete from google_pending where expires_at < now()");
   await q("insert into google_pending(state,username,pass_hash,remember,expires_at,approval_hash) values($1,$2,$3,$4,$5,$6)", [state, name, hash, !!remember, new Date(Date.now() + 10 * 60e3), ap ? ap.token_hash : null]);
   res.cookie(GCOOKIE, state, { httpOnly: true, sameSite: "lax", secure: req.secure, maxAge: 10 * 60e3, path: "/api/auth" });
+  if (popupId) res.cookie(GPCOOKIE, popupId, { httpOnly: true, sameSite: "lax", secure: req.secure, maxAge: 10 * 60e3, path: "/api/auth" }); else res.clearCookie(GPCOOKIE, { path: "/api/auth" });
   const u = new URL(GOOGLE_AUTH_URL);
   u.search = new URLSearchParams({ client_id: GOOGLE_ID, redirect_uri: googleRedirectUri(req), response_type: "code", scope: "openid email profile", state, prompt: "select_account" }).toString();
   res.json({ url: u.toString() });
@@ -916,6 +932,9 @@ function usernameFromEmail(email) {
 app.get("/api/auth/google/callback", wrap(async (req, res) => {
   const st = getCookie(req, GCOOKIE);
   res.clearCookie(GCOOKIE, { path: "/api/auth" });
+  const popupId = POPUP_ID_RE.test(getCookie(req, GPCOOKIE)) ? getCookie(req, GPCOOKIE) : "";        // started from the pop-up window?
+  res.clearCookie(GPCOOKIE, { path: "/api/auth" });
+  const authFail = popupId ? (r, msg) => popupDone(r, popupId, { error: msg }) : outerAuthFail;       // (in the pop-up the answer goes to the original tab instead of redirecting)
   if (req.query.error) { if (st) await q("delete from google_pending where state = $1", [st]); return authFail(res, "Google sign-in was cancelled."); }
   const pend = st && st === String(req.query.state || "") ? (await q("delete from google_pending where state = $1 returning *", [st])).rows[0] : null;
   if (!GOOGLE_ID || !GOOGLE_SECRET || !pend || new Date(pend.expires_at) < new Date() || !req.query.code) return authFail(res, "Google sign-in expired. Please try again.");
@@ -970,6 +989,7 @@ app.get("/api/auth/google/callback", wrap(async (req, res) => {
   }
   if (user.disabled_at) return authFail(res, "This account has been disabled.");
   await startSession(req, res, user.id, !!pend.remember);
+  if (popupId) return popupDone(res, popupId, { ok: true, created });
   res.redirect(created ? "/?welcome=1" : "/");
 }));
 

@@ -1,3 +1,5 @@
+> **Read `AGENTS.md` first.** Its rule 1: the owner does the testing. Do NOT write or run automated tests; only run `node --check`, then tell the owner what to try by hand.
+
 # Notes for working on NEON AI
 
 ## UI transitions
@@ -126,3 +128,6 @@
 - `fx.js` keeps the page smooth in two ways. `.ui-busy` on `<html>` (set for 0.9 s after a pointer press, 0.35 s after a key, 0.25 s after a wheel; `window.neonBusy(ms)` for code) pauses the canvases and the decorative CSS animations, so a transition gets the whole frame budget. The governor measures real frame times and, when they stay above ~50 ms for 3.5 s, steps `data-fxtier` up (1: 15 fps, no shooting stars/sparkles, slow stars; 2: the background stops moving). It is remembered per tab session (`sessionStorage neon-fxtier`), tells the person once ("lighter effects" toast, event `neon-fx-tier`) and also switches a GPU-mode tab to the CPU look (`window.__fxDowngraded`; the saved choice in `neon-look` is not overwritten).
 - Streaming answers: `streamReply()` paces its redraws (`schedulePaint`: a redraw may use about a quarter of the time, between 25 and 2.5 per second) because every redraw re-renders the whole answer. A next step, if long answers are still heavy, is to render finished blocks once and only re-render the tail.
 - Tried and dropped: a separate meteor canvas that only clears small boxes (Chrome's software path doesn't use the smaller damage area and the extra layer costs more).
+
+## "Continue with Google" opens in a pop-up window
+- On desktop (`innerWidth >= 700` and not a touch-first device) `googleGo()` in `public/app.js` opens a blank pop-up INSIDE the click (so it isn't blocked), sends `popup: <random id>` to `POST /api/auth/google/start`, then points the pop-up at Google. The server stores the id in the cookie `neon_gp` (HttpOnly, SameSite=Lax, path `/api/auth`). When Google returns to `/api/auth/google/callback` and that cookie is there, the answer is not a redirect: `popupDone()` in `server.js` returns a tiny page that tells the original tab `{id, ok, created}` or `{id, error}` through a `BroadcastChannel("neon-google")` (with `localStorage neon-google-msg` as a backup) and closes itself. The original tab then loads `/api/me` and calls `enterApp()` (no page reload). Closing the pop-up by hand just resets the button. Phones, blocked pop-ups, and any callback without the cookie keep the old full-page redirect flow. The Google redirect URI is unchanged, so nothing changes in the Google console.
