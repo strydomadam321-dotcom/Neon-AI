@@ -35,10 +35,15 @@ function applyLook() {
   if (settings.retro) R.dataset.theme = "retro"; else delete R.dataset.theme;
   R.classList.toggle("no-bg-anim", settings.bg === false);
   R.classList.toggle("no-flicker", settings.flicker === false);
-  R.dataset.gfx = settings.gfx === "gpu" ? "gpu" : "cpu";
-  try { localStorage.setItem("neon-look", JSON.stringify({ retro: !!settings.retro, bg: settings.bg !== false, flicker: settings.flicker !== false, gfx: R.dataset.gfx })); } catch {}
+  const gfxChoice = settings.gfx === "gpu" ? "gpu" : "cpu";
+  R.dataset.gfx = window.__fxDowngraded ? "cpu" : gfxChoice;                // fx.js drops a struggling computer to the light look for this tab; the saved choice stays as picked
+  try { localStorage.setItem("neon-look", JSON.stringify({ retro: !!settings.retro, bg: settings.bg !== false, flicker: settings.flicker !== false, gfx: gfxChoice })); } catch {}
   window.dispatchEvent(new Event("neon-look"));       // lets fx.js rebuild its canvases for the new mode
 }
+
+// fx.js noticed the computer can't keep the animated background smooth and turned the effects down by itself: say so once
+let fxToldYou = false;
+window.addEventListener("neon-fx-tier", (e) => { if (e.detail >= 1 && !fxToldYou) { fxToldYou = true; try { toast("Your device is struggling with the animated background, so NEON AI switched to lighter effects. You can turn the background off in Settings.", "ok"); } catch {} } });
 
 // ---------- toasts + dialogs ----------
 function toast(msg, kind = "ok") {
@@ -1144,7 +1149,7 @@ async function streamReply() {
   scrollDown(true);
 
   const usedModel = els.model.value;
-  let text = "", raf = 0, errMsg = "", downNote = "", usageHit = null;
+  let text = "", raf = 0, paintT = 0, lastPaintAt = 0, lastCost = 0, errMsg = "", downNote = "", usageHit = null;
   const paint = () => {
     raf = 0;
     if (current !== chat) return;
@@ -1153,6 +1158,14 @@ async function streamReply() {
     const d = md(text, true); d.classList.add("cursor");
     bubble.appendChild(d);
     scrollDown();
+  };
+  // Redrawing the whole answer (markdown, sanitising, code highlighting) on every frame gets slower the longer the answer grows. Pace it to what a redraw costs:
+  // about a quarter of the time at most, never faster than 25 times a second and never slower than 2.5 times a second.
+  const doPaint = () => { const t0 = performance.now(); paint(); lastCost = performance.now() - t0; lastPaintAt = performance.now(); };
+  const schedulePaint = () => {
+    if (raf || paintT) return;
+    const gap = Math.min(400, Math.max(40, lastCost * 3)), wait = Math.max(0, lastPaintAt + gap - performance.now());
+    paintT = setTimeout(() => { paintT = 0; raf = requestAnimationFrame(doPaint); }, wait);
   };
 
   abortCtl = new AbortController();
@@ -1176,7 +1189,7 @@ async function streamReply() {
         const line = buf.slice(0, i).trim(); buf = buf.slice(i + 2);
         if (!line.startsWith("data:")) continue;
         const ev = JSON.parse(line.slice(5));
-        if (ev.t) { text += ev.t; if (!raf) raf = requestAnimationFrame(paint); }
+        if (ev.t) { text += ev.t; schedulePaint(); }
         if (ev.act) {
           const a = ev.act;
           if (a.k === "search") addAct("search", "Searching the web");
@@ -1195,7 +1208,7 @@ async function streamReply() {
     if (e.name !== "AbortError") errMsg = errMsg || e.message;
     if (e.usage) usageHit = e.usage;
   }
-  if (raf) cancelAnimationFrame(raf);
+  if (raf) cancelAnimationFrame(raf); clearTimeout(paintT); paintT = 0;
   setBusy(false); abortCtl = null;
   if (!user) return;
   if (usageHit) usageLimitPopup(usageHit);

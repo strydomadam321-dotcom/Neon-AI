@@ -1,5 +1,21 @@
 [
   {
+    "version": "3.0.1",
+    "date": "2 December 2026",
+    "title": "NEON AI V3.0.1",
+    "tag": "Fix",
+    "items": [
+      {
+        "icon": "🚀",
+        "text": "<b>Much smoother.</b> Switching tabs, opening menus and pop-ups, and the sign-in screen no longer freeze or drop frames, and long answers now stream in more smoothly."
+      },
+      {
+        "icon": "🧠",
+        "text": "<b>Looks after slower computers.</b> The animated background rests while you click and type, and if your computer still can't keep up, NEON AI turns the effects down by itself."
+      }
+    ]
+  },
+  {
     "version": "3.0",
     "date": "2 December 2026",
     "title": "NEON AI V3",

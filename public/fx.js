@@ -43,30 +43,40 @@
   const cv = document.getElementById("fx");
   if (!cv) return;
   const ctx = cv.getContext("2d");
+  // Retro scene: two small canvases ABOVE the scene instead of a full-screen one below it and another above. #fx2 covers the sky (stars, shooting stars),
+  // #fx3 covers the ground (rolling grid, sparkles). Each is only as big as what it draws, so there is far less to composite on every frame.
   const cv2 = document.getElementById("fx2"), c2 = cv2 && cv2.getContext("2d");
-  let w = 0, h = 0, dpr = 1, pts = [], stars = [], raf = 0;
+  const cv3 = document.getElementById("fx3"), c3 = cv3 && cv3.getContext("2d");
+  let w = 0, h = 0, dpr = 1, pts = [], stars = [], raf = 0, hz = 0, lastSky = 0;
   let meteors = [], queue = [], nextMeteor = 0, embers = [], lastT = 0, wasRetro = false;
   const mouse = { x: -9999, y: -9999 };
   const COLORS = ["0,229,255", "255,43,214", "139,92,246"];
 
   function resize() {
     dpr = cpu() ? 1 : Math.min(devicePixelRatio || 1, 2);          // CPU mode: never more pixels than the screen has
-    const lite = cpu() ? 0.55 : 1;
-    w = innerWidth; h = innerHeight;
-    cv.width = w * dpr; cv.height = h * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (cv2) { cv2.width = w * dpr; cv2.height = h * dpr; c2.setTransform(dpr, 0, 0, dpr, 0, 0); }
+    const lite = cpu() ? 0.55 : 1, retro = root.dataset.theme === "retro";
+    w = innerWidth; h = innerHeight; hz = Math.round(hzY());
+    if (retro) { cv.width = cv.height = 1; }                       // the particle network isn't used in the retro scene: don't keep a full-screen canvas around
+    else { cv.width = w * dpr; cv.height = h * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); }
+    if (cv2) { cv2.style.top = "0px"; cv2.style.height = hz + "px"; cv2.width = w * dpr; cv2.height = hz * dpr; c2.setTransform(dpr, 0, 0, dpr, 0, 0); }
+    if (cv3) { cv3.style.top = hz + "px"; cv3.style.height = (h - hz) + "px"; cv3.width = w * dpr; cv3.height = Math.max(1, h - hz) * dpr; c3.setTransform(dpr, 0, 0, dpr, 0, 0); }
     const n = Math.round(Math.min(90, (w * h) / 22000) * lite);
-    const ns = Math.round(Math.min(220, (w * h) / 7000) * lite);
-    stars = Array.from({ length: ns }, () => ({
-      x: Math.random() * w, y: Math.random() * h * 0.62, r: Math.random() * 1.3 + 0.3,
-      ph: Math.random() * 6.28, sp: 0.6 + Math.random() * 1.6, c: Math.random() < 0.18 ? "255,150,230" : Math.random() < 0.12 ? "140,240,255" : "255,255,255",
-    }));
+    const ns = Math.round(Math.min(220, (w * h) / 7000) * lite * 0.82);
+    // stars live in the clear sky above the mountain tops and outside the sun's disc (they're drawn above the scene now, so nothing may need to hide them)
+    const skyTop = Math.max(40, hz - h * 0.19 - 6), sunEl = document.querySelector(".rs-sun"), sr = sunEl ? sunEl.getBoundingClientRect() : null;
+    const sun = sr && sr.width > 10 ? { x: sr.left + sr.width / 2, y: sr.top + sr.height / 2, r: sr.width / 2 + 4 } : null;
+    stars = [];
+    for (let tries = 0; stars.length < ns && tries < ns * 4; tries++) {
+      const x = Math.random() * w, y = Math.random() * skyTop;
+      if (sun && (x - sun.x) ** 2 + (y - sun.y) ** 2 < sun.r * sun.r) continue;
+      stars.push({ x, y, r: Math.random() * 1.3 + 0.3, ph: Math.random() * 6.28, sp: 0.6 + Math.random() * 1.6, c: Math.random() < 0.18 ? "255,150,230" : Math.random() < 0.12 ? "140,240,255" : "255,255,255" });
+    }
     pts = Array.from({ length: n }, () => ({
       x: Math.random() * w, y: Math.random() * h,
       vx: (Math.random() - .5) * .35, vy: (Math.random() - .5) * .35,
       r: Math.random() * 1.6 + .6, c: COLORS[Math.floor(Math.random() * COLORS.length)], ph: Math.random() * 6.28,
     }));
+    lastSky = 0;
   }
 
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -118,33 +128,22 @@
     } });
   }
 
-  function retroFrame(t) {
-    ctx.clearRect(0, 0, w, h);
+  // sky canvas: twinkling stars and shooting stars
+  let skyDraws = 0, groundDraws = 0;
+  function drawSky(t, dt) {
+    skyDraws++; c2.clearRect(0, 0, w, hz);
+    const starDim = document.body.classList.contains("in-app") ? 0.72 : 1;         // inside the app the scene is dimmed so text stays readable
     for (const st of stars) {
-      const a = 0.3 + 0.7 * Math.abs(Math.sin(t / 1000 * st.sp + st.ph));
-      ctx.fillStyle = `rgba(${st.c},${a})`;
-      ctx.beginPath(); ctx.arc(st.x, st.y, st.r, 0, 6.283); ctx.fill();
+      const a = (0.3 + 0.7 * Math.abs(Math.sin(t / 1000 * st.sp + st.ph))) * starDim;
+      c2.fillStyle = `rgba(${st.c},${a})`;
+      c2.beginPath(); c2.arc(st.x, st.y, st.r, 0, 6.283); c2.fill();
       if (st.r > 1.05) {                       // little cross-shaped glints on the bigger stars
         const L = st.r * 6 * a;
-        ctx.strokeStyle = `rgba(${st.c},${a * 0.6})`; ctx.lineWidth = 0.7;
-        ctx.beginPath(); ctx.moveTo(st.x - L, st.y); ctx.lineTo(st.x + L, st.y); ctx.moveTo(st.x, st.y - L); ctx.lineTo(st.x, st.y + L); ctx.stroke();
+        c2.strokeStyle = `rgba(${st.c},${a * 0.6})`; c2.lineWidth = 0.7;
+        c2.beginPath(); c2.moveTo(st.x - L, st.y); c2.lineTo(st.x + L, st.y); c2.moveTo(st.x, st.y - L); c2.lineTo(st.x, st.y + L); c2.stroke();
       }
     }
-  }
-
-  // bright layer on top of the scene: shooting stars, showers, rising sparkles
-  function retroTop(t, dt) {
-    if (!c2) return;
-    c2.clearRect(0, 0, w, h);
     c2.globalCompositeOperation = "lighter";
-    const hz = hzY();
-
-    // shooting stars: about one every 1-2.5 s, with the occasional shower of several in a row
-    if (t > nextMeteor) {
-      if (Math.random() < 0.16) { const n = 3 + Math.floor(Math.random() * 4); for (let i = 0; i < n; i++) spawnMeteor(i * rnd(120, 340)); nextMeteor = t + rnd(3500, 6000); }
-      else { spawnMeteor(0); nextMeteor = t + rnd(900, 2400); }
-    }
-    for (let i = queue.length - 1; i >= 0; i--) if (t >= queue[i].at) { meteors.push(queue[i].m); queue.splice(i, 1); }
     for (let i = meteors.length - 1; i >= 0; i--) {
       const m = meteors[i], sp = Math.hypot(m.vx, m.vy), ux = m.vx / sp, uy = m.vy / sp;
       const tx = m.x - ux * m.len, ty = m.y - uy * m.len;
@@ -155,29 +154,79 @@
       dot(c2, m.x, m.y, m.wd * 0.9, "255,255,255", m.life, 14);
       m.x += m.vx * dt; m.y += m.vy * dt;
       const tailX = m.x - ux * m.len, tailY = m.y - uy * m.len;
-      if ((m.vx > 0 ? tailX > w + 4 : tailX < -4) || tailY > h + 4) meteors.splice(i, 1);
+      if ((m.vx > 0 ? tailX > w + 4 : tailX < -4) || tailY > hz + 4) meteors.splice(i, 1);
     }
-
-    // sparkles rising from the neon grid
-    if (embers.length < (cpu() ? 32 : 70) && Math.random() < dt * 22) embers.push({ x: rnd(0, w), y: rnd(hz, h), vy: -rnd(18, 55), ph: rnd(0, 6.28), r: rnd(0.8, 2.1), life: 0, max: rnd(3.2, 6.5), c: ["255,120,225", "90,235,255", "255,190,140"][Math.floor(Math.random() * 3)] });
+    c2.shadowBlur = 0; c2.globalCompositeOperation = "source-over";
+  }
+  // shooting stars: about one every 1-2.5 s, with the occasional shower of several in a row (the timer runs even when the sky isn't being redrawn)
+  function meteorTimer(t) {
+    if (t > nextMeteor) {
+      if (Math.random() < 0.16) { const n = 3 + Math.floor(Math.random() * 4); for (let i = 0; i < n; i++) spawnMeteor(i * rnd(120, 340)); nextMeteor = t + rnd(3500, 6000); }
+      else { spawnMeteor(0); nextMeteor = t + rnd(900, 2400); }
+    }
+    for (let i = queue.length - 1; i >= 0; i--) if (t >= queue[i].at) { meteors.push(queue[i].m); queue.splice(i, 1); }
+  }
+  // ground canvas: the rolling grid (CPU mode; GPU mode has the CSS one) and sparkles rising from it
+  function drawGround(t, dt, sparkles) {
+    const gh = h - hz; if (gh < 10) return;
+    groundDraws++; c3.clearRect(0, 0, w, gh);
+    c3.globalCompositeOperation = "lighter";
+    if (sparkles && embers.length < (cpu() ? 28 : 70) && Math.random() < dt * 22) embers.push({ x: rnd(0, w), y: rnd(hz + 6, h), vy: -rnd(18, 55), ph: rnd(0, 6.28), r: rnd(0.8, 2.1), life: 0, max: rnd(3.2, 6.5), c: ["255,120,225", "90,240,255", "255,255,255"][Math.floor(Math.random() * 3)] });
+    c3.save(); c3.translate(0, -hz);                                // the embers keep their screen coordinates
     for (let i = embers.length - 1; i >= 0; i--) {
       const e = embers[i]; e.life += dt; e.y += e.vy * dt; e.x += Math.sin(e.life * 1.6 + e.ph) * 14 * dt;
-      const k = e.life / e.max, a = Math.sin(Math.min(1, k) * Math.PI) * 0.85;
-      dot(c2, e.x, e.y, e.r, e.c, a, 10);
-      if (k >= 1 || e.y < hz * 0.5) embers.splice(i, 1);
+      const k = e.life / e.max, near = Math.min(1, (e.y - hz) / 70), a = Math.sin(Math.min(1, k) * Math.PI) * 0.85 * Math.max(0, near);   // they fade out as they reach the horizon
+      if (a > 0.01) dot(c3, e.x, e.y, e.r, e.c, a, 10);
+      if (k >= 1 || e.y < hz + 2) embers.splice(i, 1);
     }
-    c2.shadowBlur = 0;
-
-    c2.globalCompositeOperation = "source-over";
-    if (cpu()) drawGrid(c2, hz, "61,240,255", document.body.classList.contains("in-app") ? 0.5 : 0.95, t);   // CSS 3D grid is hidden in CPU mode
+    c3.restore(); c3.shadowBlur = 0; c3.globalCompositeOperation = "source-over";
+    if (cpu()) { c3.save(); c3.translate(0, -hz); drawGrid(c3, hz, "61,240,255", document.body.classList.contains("in-app") ? 0.5 : 0.95, t); c3.restore(); }   // CSS 3D grid is hidden in CPU mode
   }
 
+  // ----- keeping the page smooth -----
+  // 1. While you are using the interface (a click, a key press, scrolling) the background rests for a moment, so the interface gets the whole frame budget.
+  // 2. If the computer still can't keep up, the background steps down a quality level by itself (remembered for this tab session):
+  //    level 1 = fewer frames, no shooting stars or sparkles; level 2 = the background stops moving (one still picture).
+  let busyUntil = 0, busyT = 0, tier = 0, ema = 16.7, slow = 0, lastRaf = 0, frozen = false;
+  try { tier = Math.min(2, Number(sessionStorage.getItem("neon-fxtier")) || 0); } catch {}
+  root.dataset.fxtier = String(tier);
+  if (tier >= 1) { window.__fxDowngraded = true; if (root.dataset.gfx === "gpu") root.dataset.gfx = "cpu"; }     // app.js keeps a "GPU mode" tab on the light look once the computer has shown it can't cope (no flash of heavy effects after a reload)
+  const setTier = (n) => {
+    tier = n; frozen = false; root.dataset.fxtier = String(n); try { sessionStorage.setItem("neon-fxtier", String(n)); } catch {}
+    if (n >= 1) { window.__fxDowngraded = true; if (root.dataset.gfx === "gpu") root.dataset.gfx = "cpu"; resize(); }   // not saved: Settings still shows the choice you made
+    window.dispatchEvent(new CustomEvent("neon-fx-tier", { detail: n }));
+  };
+  function busy(ms) {
+    const now = performance.now(); busyUntil = Math.max(busyUntil, now + ms);
+    if (!root.classList.contains("ui-busy")) root.classList.add("ui-busy");
+    clearTimeout(busyT); busyT = setTimeout(() => root.classList.remove("ui-busy"), Math.max(0, busyUntil - performance.now()) + 30);
+  }
+  window.neonBusy = busy;
+  addEventListener("pointerdown", () => busy(900), { passive: true, capture: true });
+  addEventListener("keydown", (e) => { if (!e.repeat) busy(350); }, { passive: true, capture: true });
+  addEventListener("wheel", () => busy(250), { passive: true, capture: true });
+
   function frame(t) {
-    if (root.classList.contains("no-bg-anim")) { raf = requestAnimationFrame(frame); return; }
-    if (cpu() && lastT && t - lastT < 30) { raf = requestAnimationFrame(frame); return; }      // CPU mode: about 30 frames a second
+    raf = requestAnimationFrame(frame);
+    if (lastRaf && !document.hidden) {                          // how long do frames really take on this computer?
+      const d = t - lastRaf;
+      if (d < 500 && t > busyUntil + 400) { ema += (d - ema) * 0.08; slow = ema > 50 ? slow + d : Math.max(0, slow - d * 2); if (slow > 3500 && tier < 2) { setTier(tier + 1); slow = 0; ema = 16.7; } }
+    }
+    lastRaf = t;
+    if (root.classList.contains("no-bg-anim") || t < busyUntil) return;
+    const gap = tier >= 1 ? 66 : cpu() ? 30 : 0;                // CPU mode: about 30 frames a second; level 1: about 15
+    if (lastT && t - lastT < gap) return;
     const dt = Math.min(0.05, (t - (lastT || t)) / 1000); lastT = t;
-    if (root.dataset.theme === "retro") { wasRetro = true; retroFrame(t); retroTop(t, dt); raf = requestAnimationFrame(frame); return; }
-    if (wasRetro) { wasRetro = false; if (c2) c2.clearRect(0, 0, w, h); }
+    if (root.dataset.theme === "retro") {
+      wasRetro = true;
+      if (tier >= 2) { if (!frozen) { drawSky(t, 0); drawGround(t, 0, false); frozen = true; } return; }
+      if (tier === 0) meteorTimer(t);
+      if (meteors.length || t - lastSky > (tier === 0 ? (cpu() ? 140 : 70) : 250)) { drawSky(t, dt); lastSky = t; }   // the stars only need a few updates a second; shooting stars need every frame
+      drawGround(t, dt, tier === 0);
+      return;
+    }
+    if (wasRetro) { wasRetro = false; if (c2) c2.clearRect(0, 0, w, hz); if (c3) c3.clearRect(0, 0, w, h); }
+    if (tier >= 2 && frozen) return;
     ctx.clearRect(0, 0, w, h);
     if (cpu()) drawGrid(ctx, h * 0.5, "0,229,255", 0.26, t);                                    // replaces the CSS 3D grid
     const LINK = 130, k = dt * 60;                                                              // k keeps the speed the same at any frame rate
@@ -201,21 +250,21 @@
       }
     }
     // cursor halo
-    if (mouse.x > 0) {
+    if (mouse.x > 0 && tier === 0) {
       const g = ctx.createRadialGradient(mouse.x, mouse.y, 0, mouse.x, mouse.y, 160);
       g.addColorStop(0, "rgba(0,229,255,.10)"); g.addColorStop(1, "rgba(0,229,255,0)");
       ctx.fillStyle = g; ctx.fillRect(mouse.x - 160, mouse.y - 160, 320, 320);
     }
-    raf = requestAnimationFrame(frame);
+    if (tier >= 2) frozen = true;
   }
 
-  window.__neonFx = { meteors: () => meteors.map((m) => ({ id: m.id, x: m.x, y: m.y, vx: m.vx, vy: m.vy, len: m.len })), skyMax: () => hzY() - h * 0.19 - 12, size: () => [w, h] };
+  window.__neonFx = { meteors: () => meteors.map((m) => ({ id: m.id, x: m.x, y: m.y, vx: m.vx, vy: m.vy, len: m.len })), skyMax: () => hzY() - h * 0.19 - 12, size: () => [w, h], stats: () => ({ tier, skyDraws, groundDraws, hz, stars: stars.length, busy: performance.now() < busyUntil }), stars: () => stars.map((s) => [s.x, s.y]), sun: () => { const e = document.querySelector(".rs-sun"), r = e && e.getBoundingClientRect(); return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2, r: r.width / 2 } : null; } };
   addEventListener("resize", resize);
-  addEventListener("neon-look", resize);                       // fired when Settings changes the graphics mode
+  addEventListener("neon-look", () => { frozen = false; resize(); });   // fired when Settings changes the look or graphics mode
   addEventListener("pointermove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; }, { passive: true });
   addEventListener("pointerleave", () => { mouse.x = mouse.y = -9999; });
   document.addEventListener("visibilitychange", () => {
-    cancelAnimationFrame(raf);
+    cancelAnimationFrame(raf); lastRaf = 0; slow = 0;
     if (!document.hidden) raf = requestAnimationFrame(frame);
   });
   resize();
