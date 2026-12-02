@@ -208,7 +208,7 @@
       if (d < 500 && t > busyUntil + 400) { ema += (d - ema) * 0.08; slow = ema > 60 ? slow + d : Math.max(0, slow - d * 2); if (slow > 6000 && tier < 2) { setTier(tier + 1); slow = 0; ema = 16.7; } }
     }
     lastRaf = t;
-    if (root.classList.contains("no-bg-anim") || t < busyUntil) return;
+    if (root.classList.contains("no-bg-anim") || (cpu() && t < busyUntil)) return;          // the short rest on a click is only for CPU mode; GPU mode keeps the stars and shooting stars moving
     const gap = tier >= 1 ? 42 : cpu() ? 30 : 0;                // CPU mode: about 30 frames a second; level 1: about 24
     if (lastT && t - lastT < gap) return;
     const dt = Math.min(0.05, (t - (lastT || t)) / 1000); lastT = t;
