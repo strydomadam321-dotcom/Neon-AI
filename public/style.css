@@ -1403,3 +1403,28 @@ button.sc-btn { font-family: inherit; } .sc-btn[hidden] { display: none; }
 :root[data-gfx="cpu"] .rs-clouds i { animation: none !important; }
 :root[data-gfx="cpu"] .rs-clouds i:nth-child(1) { transform: translateX(8vw); } :root[data-gfx="cpu"] .rs-clouds i:nth-child(2) { transform: translateX(52vw); }
 :root[data-gfx="cpu"] .rs-clouds i:nth-child(3) { transform: translateX(28vw); } :root[data-gfx="cpu"] .rs-clouds i:nth-child(4) { transform: translateX(70vw); } :root[data-gfx="cpu"] .rs-clouds i:nth-child(5) { transform: translateX(40vw); }
+
+/* =====================================================================
+   The background scenery moves at a constant 30 frames a second (like the canvases in fx.js): each animation is cut into 30 steps per second of its length.
+   Only the background: the interface's own transitions and effects keep running at the screen's full rate.
+   ===================================================================== */
+.rs-sun::before { animation-timing-function: steps(4200, end); }
+.rs-sun::after { animation-timing-function: steps(180, end); }
+.rs-palm { animation-timing-function: steps(240, end); }
+.rs-clouds i:nth-child(1) { animation-timing-function: steps(2100, end); }
+.rs-clouds i:nth-child(2) { animation-timing-function: steps(2850, end); }
+.rs-clouds i:nth-child(3) { animation-timing-function: steps(1650, end); }
+.rs-clouds i:nth-child(4) { animation-timing-function: steps(2400, end); }
+.rs-clouds i:nth-child(5) { animation-timing-function: steps(1440, end); }
+.rs-ground::after { animation-timing-function: steps(165, end); }
+.rs-horizon { animation-timing-function: steps(96, end); }
+.rs-mtn.far path + path { animation-timing-function: steps(135, end); }
+.rs-front::after { animation-timing-function: steps(240, end); }
+.rs-grid::before { animation-timing-function: steps(45, end); }
+.scan::after { animation-timing-function: steps(270, end); }
+.blob.b1 { animation-timing-function: steps(780, end); }
+.blob.b2 { animation-timing-function: steps(960, end); }
+.blob.b3 { animation-timing-function: steps(1140, end); }
+.rays.r1 { animation-timing-function: steps(2100, end); }
+.rays.r2 { animation-timing-function: steps(3300, end); }
+.gridfloor { animation-timing-function: steps(90, end); }

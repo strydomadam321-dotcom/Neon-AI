@@ -184,9 +184,7 @@
   }
 
   // ----- keeping the page smooth -----
-  // 1. While you are clicking or typing the canvases rest for a moment (a plain pause inside this file: nothing in the page's CSS or DOM is touched, because switching lots of
-  //    animations off and on at the click was itself causing a hitch).
-  // 2. If the computer really can't keep up, the canvases step down on their own (remembered for this tab session): level 1 = fewer frames and no shooting stars or sparkles,
+  // The background (canvases here, scenery animations in style.css) runs at a constant 30 fps, whatever you click. If the computer really can't keep up, the canvases step down on their own (remembered for this tab session): level 1 = fewer frames and no shooting stars or sparkles,
   //    level 2 = the background stops moving. It never changes the look you picked.
   let busyUntil = 0, tier = 0, ema = 16.7, slow = 0, lastRaf = 0, frozen = false;
   try { tier = Math.min(2, Number(sessionStorage.getItem("neon-fxtier")) || 0); } catch {}
@@ -208,9 +206,8 @@
       if (d < 500 && t > busyUntil + 400) { ema += (d - ema) * 0.08; slow = ema > 60 ? slow + d : Math.max(0, slow - d * 2); if (slow > 6000 && tier < 2) { setTier(tier + 1); slow = 0; ema = 16.7; } }
     }
     lastRaf = t;
-    const clicking = t < busyUntil;
-    if (root.classList.contains("no-bg-anim") || (cpu() && clicking)) return;               // CPU mode rests completely for a moment after a click; GPU mode keeps everything moving
-    const gap = tier >= 1 ? 42 : cpu() ? 30 : clicking ? 33 : 0;   // CPU mode: about 30 frames a second; level 1: about 24; GPU mode: full speed, but half speed for a moment after a click so the card's own animation (it has to re-blur what's behind it every frame) stays smooth
+    if (root.classList.contains("no-bg-anim")) return;
+    const gap = tier >= 1 ? 42 : 30;                            // the background always runs at a steady 30 frames a second (level 1, for a struggling computer: about 24); clicking changes nothing
     if (lastT && t - lastT < gap) return;
     const dt = Math.min(0.05, (t - (lastT || t)) / 1000); lastT = t;
     if (root.dataset.theme === "retro") {

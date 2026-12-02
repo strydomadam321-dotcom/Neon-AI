@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.0.4",
+    "date": "2 December 2026",
+    "title": "NEON AI V3.0.4",
+    "tag": "Fix",
+    "items": [
+      {
+        "icon": "🎞️",
+        "text": "<b>Steadier background.</b> The sunset scene, stars, shooting stars and sun now move at a constant 30 frames a second, so clicking around no longer makes them stutter."
+      }
+    ]
+  },
+  {
     "version": "3.0.3",
     "date": "2 December 2026",
     "title": "NEON AI V3.0.3",
