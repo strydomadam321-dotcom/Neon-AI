@@ -330,7 +330,7 @@ let happy;
   ok(/OIDC: a new client secret was created for clash-of-strudels/.test(log), "the log only records that a secret was created");
   const priv = fs.readFileSync(path.join(ROOT, "legal/privacy.html"), "utf8"), srvSrc = fs.readFileSync(path.join(ROOT, "server.js"), "utf8");
   ok(/Signing in to other sites with NEON AI/.test(priv) && /Clash of Strudels/.test(priv), "the privacy policy has the line about signing in to other sites");
-  ok(/LEGAL_VERSION = "2026-12-01\.1"/.test(srvSrc) && !/"2026-11-24\.2"/.test(srvSrc), "LEGAL_VERSION was bumped");
+  ok(/LEGAL_VERSION = "2026-12-0[12]\.1"/.test(srvSrc) && !/"2026-11-24\.2"/.test(srvSrc), "LEGAL_VERSION was bumped");
   const keyRow = (await sql("select private_pem from oauth_keys limit 1")).rows[0]; ok(!jwks.keys.some((k) => JSON.stringify(k).includes("PRIVATE")) && /PRIVATE KEY/.test(keyRow.private_pem), "the private key exists only in the database, never in the JWKS");
   ok(!fs.readdirSync(ROOT).some((f) => /\.pem$|\.key$/.test(f)) && !/BEGIN (RSA )?PRIVATE KEY/.test(srvSrc + fs.readFileSync(path.join(ROOT, "oidc.js"), "utf8")), "no key file or key text is in the repository");
 }

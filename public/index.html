@@ -279,7 +279,7 @@ try { var L = JSON.parse(localStorage.getItem("neon-look") || "{}"), R = documen
       <div id="chatTitle" class="chat-title">New chat</div>
       <button id="ticketsTop" class="icon tk-top" type="button" aria-label="Support tickets" title="Support tickets" hidden><svg class="ic"><use href="#i-mail"/></svg><span class="tk-badge" id="ticketsBadge" hidden></span></button>
       <span id="syncDot" class="sync" title="Synced"></span>
-      <a id="strudelBtn" class="sc-btn" href="https://strudel-clicker.freestudyresources.org/" target="_blank" rel="noopener noreferrer" title="Strudel Clicker: a free game from the NEON AI team"><svg class="ic"><use href="#i-game"/></svg><span class="sc-txt">Strudel Clicker</span><span class="sc-new">New</span></a>
+      <button type="button" id="usageReq" class="sc-btn" hidden title="Ask us for more usage"><svg class="ic"><use href="#i-bolt"/></svg><span class="sc-txt">More usage</span></button>
       <div class="dd" id="modelDD">
         <select id="model" aria-label="Model" hidden></select>
         <button type="button" class="dd-btn" id="ddBtn" aria-haspopup="listbox" aria-expanded="false">

@@ -1,5 +1,25 @@
 [
   {
+    "version": "3.0",
+    "date": "2 December 2026",
+    "title": "NEON AI V3",
+    "tag": "Major",
+    "items": [
+      {
+        "icon": "🚪",
+        "text": "<b>Sign-ups are open to everyone.</b> Create an account with your email or Google, no approval needed."
+      },
+      {
+        "icon": "⚡",
+        "text": "<b>New usage limits.</b> Everyone now gets a quarter of the old allowance (6,250 Gemini tokens every 12 hours on Free). It resets 12 hours after your first message."
+      },
+      {
+        "icon": "🙋",
+        "text": "<b>Need more? Just ask.</b> Press the <b>More usage</b> button at the top (or the pop-up you'll see when you run out) and send us a short request. We read every one and can switch your account to the full allowance."
+      }
+    ]
+  },
+  {
     "version": "2.5",
     "date": "24 November 2026",
     "title": "NEON AI V2.5",

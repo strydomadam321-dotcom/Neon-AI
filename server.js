@@ -41,11 +41,15 @@ const DEFAULT_MODEL = process.env.DEFAULT_MODEL || (MODELS.some((m) => m.id === 
 // (users.plan_requested) and the account runs on Free. Set a user's real plan by hand with
 //   update users set plan = 'max' where username_lc = '...';   (free | spark | plus | max)
 // OWNER_USERNAMES (comma separated) always get full access.
-const FREE_GEMINI_TOKENS_PER_DAY = 25000;
-const PLUS_CLAUDE_MSGS_PER_DAY = 50;
+// Limits per 12-hour window. Everyone gets the STANDARD allowance, which is a quarter of the FULL one. A dev can switch an account to FULL usage
+// (a person asks for it with the "More usage" ticket). Dev accounts and Spark/Max have no limit on what they cover.
+const FULL_FREE_GEMINI_TOKENS = 25000, FULL_PLUS_CLAUDE_MSGS = 50, USAGE_DIVISOR = 4;
+const FREE_GEMINI_TOKENS_PER_DAY = Math.floor(FULL_FREE_GEMINI_TOKENS / USAGE_DIVISOR);       // 6,250: the standard allowance
+const PLUS_CLAUDE_MSGS_PER_DAY = Math.floor(FULL_PLUS_CLAUDE_MSGS / USAGE_DIVISOR);           // 12
+const limitsFor = (u) => (u && u.full_usage ? { gemini: FULL_FREE_GEMINI_TOKENS, claude: FULL_PLUS_CLAUDE_MSGS, full: true } : { gemini: FREE_GEMINI_TOKENS_PER_DAY, claude: PLUS_CLAUDE_MSGS_PER_DAY, full: false });
 const PLAN_IDS = ["free", "spark", "plus", "max"];
 const PLANS = [
-  { id: "free", name: "Free", price: 0, tag: "Try it out", gemini: "25k tokens / 12h", claude: "none" },
+  { id: "free", name: "Free", price: 0, tag: "Try it out", gemini: `${FREE_GEMINI_TOKENS_PER_DAY.toLocaleString("en-US")} tokens / 12h`, claude: "none" },
   { id: "spark", name: "Spark", price: 5, tag: "Unlimited Gemini", gemini: "unlimited", claude: "none" },
   { id: "plus", name: "Plus", price: 12, tag: "Gemini + Claude", gemini: "unlimited", claude: "limited" },
   { id: "max", name: "Max", price: 22, tag: "Everything, unlimited", gemini: "unlimited", claude: "unlimited" },
@@ -95,7 +99,7 @@ If the content itself contains code fences, open and close the outer block with 
 // Update log shown to users once per new version (see changelog.json; newest entry first).
 const CHANGELOG = (() => { try { const j = JSON.parse(fs.readFileSync(path.join(__dirname, "changelog.json"), "utf8")); return Array.isArray(j) ? j : []; } catch { return []; } })();
 // Bump LEGAL_VERSION whenever the wording changes. CONTACT_EMAIL (environment) is where people can send privacy requests.
-const LEGAL_VERSION = "2026-12-01.1", LEGAL_UPDATED = "1 December 2026";
+const LEGAL_VERSION = "2026-12-02.1", LEGAL_UPDATED = "2 December 2026";
 const CONTACT_EMAIL = (process.env.CONTACT_EMAIL || "").trim();
 const readLegal = (n) => { try { return fs.readFileSync(path.join(__dirname, "legal", n + ".html"), "utf8"); } catch { return "<p>This document is not available right now.</p>"; } };
 const LEGAL = { terms: readLegal("terms"), privacy: readLegal("privacy") };
@@ -175,6 +179,7 @@ create table if not exists password_resets(
   sent_at timestamptz not null default now()
 );
 alter table users add column if not exists plan_chosen boolean not null default false;
+alter table users add column if not exists full_usage boolean not null default false;
 alter table users add column if not exists stripe_customer text;
 alter table users add column if not exists stripe_sub text;
 alter table users add column if not exists stripe_status text;
@@ -503,7 +508,7 @@ const requireAuth = wrap(async (req, res, next) => {
   const token = getCookie(req, COOKIE);
   if (!token) return res.status(401).json({ error: "Not signed in" });
   const { rows } = await q(
-    `select u.id, u.username, u.settings, u.plan, u.plan_requested, u.has_password, u.avatar, u.plan_chosen, u.email_norm, u.email_verified, u.disabled_at from sessions s join users u on u.id = s.user_id
+    `select u.id, u.username, u.settings, u.plan, u.plan_requested, u.has_password, u.avatar, u.plan_chosen, u.email_norm, u.email_verified, u.disabled_at, u.full_usage from sessions s join users u on u.id = s.user_id
      where s.token_hash = $1 and s.expires_at > now()`, [sha(token)]);
   if (!rows[0]) { res.clearCookie(COOKIE, { path: "/" }); return res.status(401).json({ error: "Session expired" }); }
   if (rows[0].disabled_at) { res.clearCookie(COOKIE, { path: "/" }); return res.status(403).json({ error: "This account has been disabled." }); }
@@ -527,7 +532,7 @@ const big = express.json({ limit: "45mb" });
 // Strudel Clicker (a separate site from the NEON AI team): the button and pop-up always go to its own subdomain. STRUDEL_URL can override it.
 const strudelUrl = process.env.STRUDEL_URL || "https://strudel-clicker.freestudyresources.org/";
 app.get("/api/config", (req, res) => {
-  res.json({ models: MODELS, defaultModel: DEFAULT_MODEL, plans: PLANS, freeTokens: FREE_GEMINI_TOKENS_PER_DAY, plusClaudeMsgs: PLUS_CLAUDE_MSGS_PER_DAY, paymentsLive: !!STRIPE_KEY && STRIPE_LIVE, hasKey: !!process.env.ANTHROPIC_API_KEY, signupsOpen: SIGNUPS_OPEN, hasGemini: !!GEMINI_KEY, hasGoogle: !!(GOOGLE_ID && GOOGLE_SECRET), mailReady: MAIL_READY, legalVersion: LEGAL_VERSION, version: CHANGELOG[0]?.version || "1", changelog: CHANGELOG.slice(0, 6), defaultEffort: DEFAULT_EFFORT, strudelUrl });
+  res.json({ models: MODELS, defaultModel: DEFAULT_MODEL, plans: PLANS, freeTokens: FREE_GEMINI_TOKENS_PER_DAY, plusClaudeMsgs: PLUS_CLAUDE_MSGS_PER_DAY, fullFreeTokens: FULL_FREE_GEMINI_TOKENS, fullPlusClaudeMsgs: FULL_PLUS_CLAUDE_MSGS, paymentsLive: !!STRIPE_KEY && STRIPE_LIVE, hasKey: !!process.env.ANTHROPIC_API_KEY, signupsOpen: SIGNUPS_OPEN, hasGemini: !!GEMINI_KEY, hasGoogle: !!(GOOGLE_ID && GOOGLE_SECRET), mailReady: MAIL_READY, legalVersion: LEGAL_VERSION, version: CHANGELOG[0]?.version || "1", changelog: CHANGELOG.slice(0, 6), defaultEffort: DEFAULT_EFFORT, strudelUrl });
 });
 
 const USER_RE = /^[A-Za-z0-9_.-]{3,24}$/;
@@ -592,7 +597,7 @@ function checkSignupFields({ username, password, email }) {
 
 // step 1 of email sign-up: nothing is created yet, we just email a code
 // ---------- support tickets: anyone can send one; dev accounts read them (Settings > Developer > Support tickets) ----------
-const TICKET_CATS = { account: "Sign-up & account", billing: "Billing & plans", bug: "Report a bug", other: "Something else" };
+const TICKET_CATS = { account: "Sign-up & account", usage: "More usage", billing: "Billing & plans", bug: "Report a bug", other: "Something else" };
 app.post("/api/support", small, wrap(async (req, res) => {
   const b = req.body || {};
   if (b.website) return res.json({ ok: true, ref: "NEON-" + (1000 + crypto.randomInt(8999)) });                    // the hidden "trap" field was filled in: a bot, so pretend it worked
@@ -623,13 +628,16 @@ app.get("/api/dev/tickets", requireAuth, wrap(async (req, res) => {
   const c = (await q("select count(*) filter (where status = 'open')::int as open, count(*) filter (where status <> 'open')::int as resolved, count(*) filter (where not seen)::int as unseen from support_tickets")).rows[0];
   const norms = rows.map((t) => normEmail(t.email)), ids = rows.map((t) => t.id);
   const reg = new Set(rows.length ? (await q("select email_norm from users where email_norm = any($1)", [norms])).rows.map((r) => r.email_norm) : []);
+  const uids = rows.map((t) => t.user_id).filter(Boolean);
+  const accts = rows.length ? (await q("select id, username, email_norm, full_usage from users where id = any($1) or email_norm = any($2)", [uids, norms])).rows : [];       // the account a ticket belongs to (signed in when sent, or the same email)
   const aps = new Map(rows.length ? (await q("select email_norm, status, decided_at, expires_at from signup_approvals where email_norm = any($1)", [norms])).rows.map((r) => [r.email_norm, r]) : []);
   const reps = rows.length ? (await q("select ticket_id, kind, body, by_user, sent_at from ticket_replies where ticket_id = any($1) order by sent_at", [ids])).rows : [];
   res.json({
-    mail: MAIL_READY, counts: c,
+    mail: MAIL_READY, signupsOpen: SIGNUPS_OPEN, counts: c,
     tickets: rows.map((t, i) => {
       const ap = aps.get(norms[i]); let apStatus = ap ? ap.status : null; if ((apStatus === "approved" || apStatus === "opened") && new Date(ap.expires_at) < new Date()) apStatus = "expired";
       return { id: t.id, ref: "NEON-" + t.id, name: t.name, email: t.email, category: TICKET_CATS[t.category] || "Something else", subject: t.subject, message: t.message, status: t.status, seen: t.seen, account: !!t.user_id, at: new Date(t.created_at).getTime(),
+        usage: (() => { const a = accts.find((x) => x.id === t.user_id) || accts.find((x) => x.email_norm === norms[i]); return a ? { id: a.id, username: a.username, full: !!a.full_usage } : null; })(),
         registered: reg.has(norms[i]), approval: apStatus ? { status: apStatus, at: new Date(ap.decided_at).getTime() } : null,
         thread: reps.filter((r) => r.ticket_id === t.id).map((r) => ({ kind: r.kind, body: r.body, by: r.by_user, at: new Date(r.sent_at).getTime() })) };
     }),
@@ -712,9 +720,9 @@ app.post("/api/dev/tickets/:id/decline", requireAuth, small, wrap(async (req, re
 // every account in the system (dev accounts only): how they signed up and what email they used
 app.get("/api/dev/accounts", requireAuth, wrap(async (req, res) => {
   if (devOnly(req, res)) return;
-  const rows = (await q("select id, username, email, email_norm, email_verified, (google_sub is not null) as google, has_password, plan, disabled_at, created_at from users order by created_at desc limit 1000")).rows;
+  const rows = (await q("select id, username, email, email_norm, email_verified, (google_sub is not null) as google, has_password, plan, disabled_at, full_usage, created_at from users order by created_at desc limit 1000")).rows;
   const c = (await q("select count(*)::int as total, count(*) filter (where google_sub is not null)::int as google from users")).rows[0];
-  res.json({ count: c.total, google: c.google, email: c.total - c.google, accounts: rows.map((u) => ({ id: u.id, username: u.username, email: u.email || null, verified: !!u.email_verified, method: u.google ? (u.has_password ? "Google + password" : "Google") : u.email ? "Email" : "Username only", plan: u.plan || "free", at: new Date(u.created_at).getTime(), you: u.id === req.user.id, dev: isDevRow(u), disabled: !!u.disabled_at })) });
+  res.json({ count: c.total, google: c.google, email: c.total - c.google, accounts: rows.map((u) => ({ id: u.id, username: u.username, email: u.email || null, verified: !!u.email_verified, method: u.google ? (u.has_password ? "Google + password" : "Google") : u.email ? "Email" : "Username only", plan: u.plan || "free", at: new Date(u.created_at).getTime(), you: u.id === req.user.id, dev: isDevRow(u), disabled: !!u.disabled_at, fullUsage: !!u.full_usage })) });
 }));
 // permanently remove any normal account (dev accounts only). Needs the username typed as confirmation; never your own or another dev account.
 app.delete("/api/dev/accounts/:id", requireAuth, small, wrap(async (req, res) => {
@@ -730,6 +738,25 @@ app.delete("/api/dev/accounts/:id", requireAuth, small, wrap(async (req, res) =>
   await forgetAccountResidue(u.email, u.email_norm);                      // their used approval goes too, so they can be approved again
   console.log(`Account ${u.username} (#${u.id}) removed by ${req.user.username}`);
   res.json({ ok: true });
+}));
+// give an account the FULL usage allowance (a person asked for it with a "More usage" ticket), or take it away again. Dev only.
+app.post("/api/dev/accounts/:id/usage", requireAuth, small, wrap(async (req, res) => {
+  if (devOnly(req, res)) return;
+  const id = Number(req.params.id) || 0, full = req.body?.full !== false;
+  const u = (await q("select id, username, email, email_verified, full_usage from users where id = $1", [id])).rows[0];
+  if (!u) return res.status(404).json({ error: "That account doesn't exist any more." });
+  await q("update users set full_usage = $2 where id = $1", [u.id, full]);
+  console.log(`Account ${u.username} (#${u.id}) ${full ? "got full usage" : "went back to standard usage"} by ${req.user.username}`);
+  let emailed = false;
+  if (full && !u.full_usage && u.email && MAIL_READY && !limited("devmail:" + req.user.id, 60, 3600e3)) {       // a short note to the person, best effort
+    try {
+      await sendMail({ to: u.email, subject: "Your NEON AI usage has been increased",
+        html: mailCard("More usage unlocked", `<p style="margin:0 0 12px">Hi ${escHtml(u.username)}, thanks for asking. We've raised your allowance on NEON AI to the full amount: <b>${FULL_FREE_GEMINI_TOKENS.toLocaleString("en-US")} Gemini tokens</b> every 12 hours on the Free plan.</p><p style="margin:0">It's already active on your account.</p>`, { label: "Open NEON AI", url: publicBase(req) }, "You're getting this because you asked for more usage on NEON AI."),
+        text: `Hi ${u.username}, thanks for asking. We've raised your allowance on NEON AI to the full amount: ${FULL_FREE_GEMINI_TOKENS.toLocaleString("en-US")} Gemini tokens every 12 hours on the Free plan. It's already active on your account.` });
+      emailed = true;
+    } catch (e) { console.error("usage email failed:", e.message); }
+  }
+  res.json({ ok: true, full, emailed });
 }));
 app.post("/api/dev/tickets/:id", requireAuth, small, wrap(async (req, res) => {
   if (devOnly(req, res)) return;
@@ -747,7 +774,7 @@ app.delete("/api/dev/tickets/:id", requireAuth, wrap(async (req, res) => {
 // ---------- sign-ups are closed ----------
 // Creating accounts is switched off until the Privacy Policy and Terms of Service are complete and allow for public use.
 // Signing in to an existing account is not affected. Set SIGNUPS_OPEN=1 in the environment to switch sign-ups on again.
-const SIGNUPS_OPEN = process.env.SIGNUPS_OPEN === "1";
+const SIGNUPS_OPEN = process.env.SIGNUPS_OPEN !== "0";      // open to everyone; set SIGNUPS_OPEN=0 to close them again
 const SIGNUPS_CLOSED_MSG = "NEON AI does not allow account creation until the Privacy Policy and Terms of Service are complete and allow for public usage.";
 const closedReply = (res) => res.status(403).json({ error: SIGNUPS_CLOSED_MSG, field: "closed" });
 // An approved person (the owner approved their support ticket) may create ONE account while sign-ups are closed. The approval is a one-time
@@ -1043,11 +1070,11 @@ const addUsage = (userId, tokens, msgs) => q(`insert into usage_window(user_id, 
     started_at = case when usage_window.started_at + interval '12 hours' <= now() then now() else usage_window.started_at end`, [userId, Math.max(0, Math.floor(tokens || 0)), msgs || 0]);
 const resetIn = (at) => { const m = Math.max(1, Math.ceil(((at || Date.now() + WINDOW_MS) - Date.now()) / 60e3)); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
 async function mePayload(u) {
-  const extra = (await q("select email_norm, email_verified, plan_chosen, stripe_customer, stripe_status, plan_renews, plan_cancelling from users where id = $1", [u.id])).rows[0] || {};
+  const extra = (await q("select email, email_norm, email_verified, plan_chosen, full_usage, stripe_customer, stripe_status, plan_renews, plan_cancelling from users where id = $1", [u.id])).rows[0] || {};
   const dev = isDevRow(extra), plan = effectivePlan({ ...u, dev }), use = await todayUsage(u.id);
   return {
-    user: { username: u.username, hasPassword: u.has_password !== false, picture: u.avatar || null, dev }, settings: u.settings,
-    plan: { id: plan, requested: u.plan_requested && u.plan_requested !== plan ? u.plan_requested : null, owner: OWNERS.has(u.username.toLowerCase()), chosen: dev || !!extra.plan_chosen, usedTokens: use.gemini, usedClaude: use.claude, resetAt: use.resetAt },
+    user: { username: u.username, hasPassword: u.has_password !== false, picture: u.avatar || null, dev, email: extra.email || null }, settings: u.settings,
+    plan: { id: plan, requested: u.plan_requested && u.plan_requested !== plan ? u.plan_requested : null, owner: OWNERS.has(u.username.toLowerCase()), chosen: dev || !!extra.plan_chosen, usedTokens: use.gemini, usedClaude: use.claude, resetAt: use.resetAt, limits: limitsFor(extra) },
     ...(dev ? { tickets: ((await q("select count(*) filter (where status = 'open')::int as open, count(*) filter (where not seen)::int as unseen from support_tickets")).rows[0]) } : {}),
     billing: { enabled: !!STRIPE_KEY && (STRIPE_LIVE || dev), test: !STRIPE_LIVE, customer: !!extra.stripe_customer, status: extra.stripe_status || null, renews: extra.plan_renews ? new Date(extra.plan_renews).getTime() : null, cancelling: !!extra.plan_cancelling },
   };
@@ -1523,18 +1550,18 @@ app.post("/api/chat", requireAuth, big, async (req, res) => {
   if (!history.length) return res.status(400).json({ error: "No messages" });
   const system = (String(req.user.settings?.system || "").trim().slice(0, 4000) || SYSTEM) + "\n\n" + liveRules() + "\n\n" + MATH_RULES + "\n\n" + FILE_RULES;
 
-  const plan = effectivePlan(req.user);
+  const plan = effectivePlan(req.user), lim = limitsFor(req.user);
   const use = await todayUsage(req.user.id);
   let block = "";
   if (info.provider === "gemini") {
-    if (plan === "free" && use.gemini >= FREE_GEMINI_TOKENS_PER_DAY) block = `You've used your ${FREE_GEMINI_TOKENS_PER_DAY.toLocaleString()} free Gemini tokens. They reset in ${resetIn(use.resetAt)}. Upgrade to Spark for unlimited Gemini.`;
+    if (plan === "free" && use.gemini >= lim.gemini) block = `You've used your ${lim.gemini.toLocaleString()} free Gemini tokens. They reset in ${resetIn(use.resetAt)}.${lim.full ? "" : " Need more? Use the \"More usage\" button at the top to ask for it."}`;
   } else if (!claudeAllowed(plan, info.id)) {
     block = plan === "plus" ? "Opus is included with the Max plan. Pick Sonnet or Haiku, or upgrade to Max."
       : "Claude models are part of the Plus and Max plans. Pick a Gemini model, or upgrade your plan.";
-  } else if (plan === "plus" && use.claude >= PLUS_CLAUDE_MSGS_PER_DAY) {
-    block = `You've used your ${PLUS_CLAUDE_MSGS_PER_DAY} Claude messages on Plus. They reset in ${resetIn(use.resetAt)}. Use Gemini (unlimited), or upgrade to Max for unlimited Claude.`;
+  } else if (plan === "plus" && use.claude >= lim.claude) {
+    block = `You've used your ${lim.claude} Claude messages on Plus. They reset in ${resetIn(use.resetAt)}. Use Gemini (unlimited)${lim.full ? "" : ", or use the \"More usage\" button at the top to ask for more"}.`;
   }
-  if (block) return res.status(403).json({ error: block, upgrade: true });
+  if (block) return res.status(403).json({ error: block, upgrade: true, usageLimit: /used your/.test(block), full: lim.full, resetAt: use.resetAt });
 
   res.writeHead(200, {
     "Content-Type": "text/event-stream",
@@ -1684,7 +1711,7 @@ app.post("/api/chess/talk", requireAuth, small, wrap(async (req, res) => {
   if (!GEMINI_KEY) return res.json({ text: "", unavailable: true });
   if (limited("chess:" + req.user.id, 40, 60e3)) return res.status(429).json({ error: "The bot needs a moment. Try again shortly." });
   const plan = effectivePlan(req.user), use = await todayUsage(req.user.id);
-  if (plan === "free" && use.gemini >= FREE_GEMINI_TOKENS_PER_DAY) return res.json({ text: "", limited: true });
+  if (plan === "free" && use.gemini >= limitsFor(req.user).gemini) return res.json({ text: "", limited: true });
   const b = req.body || {}, event = CHESS_EVENTS[b.event] ? b.event : "user_message";
   const name = clip(b.name, 24) || "Alex", elo = Math.max(100, Math.min(2000, Number(b.elo) || 1000)), persona = clip(b.personality, 400) || "A friendly, relaxed chess player.";
   const botColor = b.botColor === "b" ? "Black" : "White";
@@ -1853,7 +1880,7 @@ app.post("/api/larp/ai", requireAuth, small, wrap(async (req, res) => {
   if (!GEMINI_KEY) return res.json({ text: "", unavailable: true });
   if (limited("larp:" + req.user.id, 30, 60e3)) return res.status(429).json({ error: "The coach needs a moment. Try again shortly." });
   const plan = effectivePlan(req.user), use = await todayUsage(req.user.id);
-  if (plan === "free" && use.gemini >= FREE_GEMINI_TOKENS_PER_DAY) return res.json({ text: "", limited: true });
+  if (plan === "free" && use.gemini >= limitsFor(req.user).gemini) return res.json({ text: "", limited: true });
   const b = req.body || {}, mode = ["scenario", "coach", "ask"].includes(b.mode) ? b.mode : "ask";
   let system, user, maxOut = 300;
   if (mode === "scenario") {

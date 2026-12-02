@@ -6,6 +6,7 @@
   let H = null;                                                    // helpers from app.js: { api, toast, dialog, icon, onCount }
   const CATS = [
     { id: "account", e: "🔑", t: "Sign-up & account", d: "Can't get in, want an account, login trouble" },
+    { id: "usage", e: "⚡", t: "More usage", d: "Ask for the full usage allowance" },
     { id: "billing", e: "💳", t: "Billing & plans", d: "Plans, payments, refunds" },
     { id: "bug", e: "🐞", t: "Report a bug", d: "Something is broken or looks wrong" },
     { id: "other", e: "💬", t: "Something else", d: "Questions, ideas, anything at all" },
@@ -14,7 +15,7 @@
   const ago = (t) => { const s = Math.max(1, Math.round((Date.now() - t) / 1000)); return s < 60 ? "just now" : s < 3600 ? Math.floor(s / 60) + " min ago" : s < 86400 ? Math.floor(s / 3600) + " h ago" : s < 604800 ? Math.floor(s / 86400) + " d ago" : new Date(t).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }); };
 
   // ---------- the pop-up anyone can use ----------
-  let box = null, cat = CATS[3];
+  let box = null, cat = CATS[CATS.length - 1];
   function build() {
     if (box) return box;
     box = document.createElement("div"); box.id = "support"; box.className = "overlay hidden";
@@ -27,7 +28,7 @@
         </div>
         <div class="sup-step" data-s="form" hidden>
           <button type="button" class="sup-back" id="supBack">${H.icon("back")}Back</button>
-          <h3 id="supFormTitle">Tell us what's up</h3><p class="sup-sub">We'll reply by email. The more detail the better.</p>
+          <h3 id="supFormTitle">Tell us what's up</h3><p class="sup-sub" id="supFormSub">We'll reply by email. The more detail the better.</p>
           <form id="supForm" novalidate>
             <div class="sup-row2">
               <label class="sup-f" data-f="name"><span>Name <em>(optional)</em></span><input id="supName" maxlength="60" autocomplete="name" placeholder="Your name"></label>
@@ -51,12 +52,19 @@
     $("#supX").onclick = $("#supClose").onclick = close;
     box.onmousedown = (e) => { if (e.target === box) close(); };
     box.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } });
-    box.querySelectorAll(".sup-opt").forEach((b) => (b.onclick = () => { cat = CATS.find((c) => c.id === b.dataset.c); $("#supFormTitle").textContent = cat.e + "  " + cat.t; go("form"); }));
+    box.querySelectorAll(".sup-opt").forEach((b) => (b.onclick = () => { cat = CATS.find((c) => c.id === b.dataset.c); applyCat(); go("form"); }));
     $("#supBack").onclick = () => go("choose");
     $("#supMsg").oninput = () => ($("#supCount").textContent = $("#supMsg").value.length + " / 4000");
     box.querySelectorAll(".sup-f input, .sup-f textarea").forEach((i) => i.addEventListener("input", () => i.closest(".sup-f").classList.remove("bad")));
     $("#supForm").onsubmit = send;
     return box;
+  }
+  // the form's wording follows the category (More usage asks what you use NEON AI for)
+  function applyCat() {
+    const $ = (s) => box.querySelector(s), u = cat.id === "usage";
+    $("#supFormTitle").textContent = cat.e + "  " + cat.t;
+    $("#supFormSub").textContent = u ? "Everyone starts with the standard allowance. Tell us what you use NEON AI for and why you need more, and we'll take a look." : "We'll reply by email. The more detail the better.";
+    $("#supMsg").placeholder = u ? "What do you use NEON AI for, and why do you need more usage?" : "What's up? The more detail the better.";
   }
   function go(name) {
     const wrap = box.querySelector("#supSteps"), from = wrap.querySelector(".sup-step:not([hidden])"), to = wrap.querySelector(`[data-s="${name}"]`);
@@ -95,6 +103,14 @@
     wrap.querySelectorAll(".sup-step").forEach((s) => { s.hidden = s.dataset.s !== "choose"; s.classList.remove("in", "out"); });
     box.querySelector("#supErr").textContent = ""; box.classList.remove("hidden", "out");
     box.querySelectorAll(".sup-opt").forEach((b) => b.classList.toggle("suggest", !!o && o.suggest === b.dataset.c));
+    const direct = o && o.category && CATS.find((c) => c.id === o.category);
+    if (direct) {                                                  // e.g. the "More usage" button: open straight on the form
+      cat = direct; applyCat();
+      const $ = (s) => box.querySelector(s); if (o.email && !$("#supEmail").value) $("#supEmail").value = o.email; if (o.subject && !$("#supSubject").value) $("#supSubject").value = o.subject;
+      wrap.querySelectorAll(".sup-step").forEach((s) => { s.hidden = s.dataset.s !== "form"; });
+      const f = wrap.querySelector('[data-s="form"]'); f.classList.add("in"); setTimeout(() => f.classList.remove("in"), 900);
+      setTimeout(() => $("#supMsg").focus({ preventScroll: true }), 350);
+    }
   }
   function close() { if (!box) return; box.classList.add("out"); setTimeout(() => { box.classList.add("hidden"); box.classList.remove("out"); }, 240); }
 
@@ -147,11 +163,16 @@
       draft.oninput = () => drafts.set(cur.id, draft.value);
       $("#inbSend").onclick = () => sendReply(cur, draft.value, $("#inbSend"));
       $("#inbAI").onclick = () => aiDraft(cur, draft, $("#inbAI"));
-      const ap = $("#inbApprove"), dc = $("#inbDecline"); if (ap) ap.onclick = () => approve(cur, ap); if (dc) dc.onclick = () => decline(cur, dc);
+      const ap = $("#inbApprove"), dc = $("#inbDecline"), us = $("#inbUsage"); if (ap) ap.onclick = () => approve(cur, ap); if (dc) dc.onclick = () => decline(cur, dc); if (us) us.onclick = () => setUsage(cur.usage.id, cur.usage.username, us.dataset.full !== "1", us);
     }
   }
   // the "account" line of a ticket: is the email already registered, and has it been approved or declined?
   function acctRow(t) {
+    if (t.category === "More usage" && t.usage) {                   // a request for the full allowance: one button
+      const full = t.usage.full;
+      return `<div class="inb-acct"><span class="st">${full ? `<b>${esc(t.usage.username)}</b> has <b>full usage</b>.` : `<b>${esc(t.usage.username)}</b> is on the standard usage (a quarter of full).`}</span><button type="button" class="btn ${full ? "" : "good"} small" id="inbUsage" data-id="${t.usage.id}" data-full="${full ? 1 : 0}">${H.icon("bolt")}<span>${full ? "Back to standard" : "Grant full usage"}</span></button></div>`;
+    }
+    if (data.signupsOpen && !t.registered) return `<div class="inb-acct"><span class="st">Sign-ups are open, so this person can create an account themselves.</span></div>`;
     if (t.registered) return `<div class="inb-acct"><span class="st"><b>This email already has an account.</b> Nothing to approve.</span></div>`;
     const a = t.approval, when = a ? new Date(a.at).toLocaleDateString([], { day: "numeric", month: "short" }) : "";
     const st = !a ? "This email has <b>no account</b> yet and sign-ups are closed." : a.status === "approved" || a.status === "opened" ? `<b>Approved</b> on ${esc(when)}. A one-time sign-up link was emailed; it works once.` : a.status === "expired" ? `<b>Approved</b> on ${esc(when)}, but the link has <b>expired</b>.` : a.status === "declined" ? `<b>Declined</b> on ${esc(when)}.` : `An account was <b>created</b> from the approval, but it has since been <b>removed</b>. You can approve it again.`;
@@ -175,6 +196,10 @@
   async function approve(t, btn) {
     if (!(await H.dialog({ title: "Approve this account?", message: `${t.email} will get an email from NEON AI with a one-time sign-up link to create an account (any email or Google account), even though sign-ups are closed. The ticket will be marked resolved.`, ok: "Approve and email" }))) return;
     try { await busy(btn, () => H.api(`/api/dev/tickets/${t.id}/approve`, { method: "POST", body: {} })); H.toast("Approved. The sign-up link was emailed to " + t.email + "."); follow = t.id; await load(true); } catch (e) { H.toast(e.message, "err"); }
+  }
+  async function setUsage(id, name, full, btn) {
+    if (!(await H.dialog({ title: full ? `Give ${name} full usage?` : `Put ${name} back on standard usage?`, message: full ? "They get the full allowance (four times the standard one) straight away, and we email to let them know." : "They go back to the standard allowance (a quarter of full).", ok: full ? "Grant full usage" : "Back to standard" }))) return;
+    try { const d = btn ? await busy(btn, () => H.api(`/api/dev/accounts/${id}/usage`, { method: "POST", body: { full } })) : await H.api(`/api/dev/accounts/${id}/usage`, { method: "POST", body: { full } }); H.toast(full ? `${name} has full usage${d.emailed ? " and was emailed" : ""}.` : `${name} is back on standard usage.`); if (btn) await load(true); return true; } catch (e) { H.toast(e.message || "Couldn't change that.", "err"); }
   }
   async function decline(t, btn) {
     const reason = await H.dialog({ title: "Decline this account?", message: `${t.email} will get an email saying we can't create an account right now. You can add a reason (they will see it), or leave it empty.`, input: "", placeholder: "Optional reason", ok: "Decline and email", danger: true });
@@ -213,7 +238,7 @@
   function paintAccounts() {
     const q = (acc.querySelector("#accSearch").value || "").trim().toLowerCase(), list = (accData ? accData.accounts : []).filter((u) => !q || u.username.toLowerCase().includes(q) || (u.email || "").toLowerCase().includes(q));
     acc.querySelector("#accSub").textContent = accData ? `${accData.count} account${accData.count === 1 ? "" : "s"}: ${accData.email} with email, ${accData.google} with Google` : "Loading...";
-    acc.querySelector("#accList").innerHTML = list.length ? list.map((u, i) => `<div class="acc-row" style="--i:${Math.min(i, 10)}"><span class="av">${esc(u.username[0] || "?")}</span><span class="mid"><b>${esc(u.username)}</b><small>${u.email ? esc(u.email) : "No email"}${u.email && !u.verified ? " (not verified)" : ""}${u.disabled ? ` <em class="acc-off">Disabled</em>` : ""}</small></span><span class="chip ${u.method.startsWith("Google") ? "g" : ""}">${esc(u.method)}</span><span class="chip">${esc(u.plan)}</span><time>${esc(new Date(u.at).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }))}</time>${u.you || u.dev ? `<span class="acc-keep" title="${u.you ? "This is you" : "Developer account"}">${u.you ? "You" : "Dev"}</span>` : `<span class="acc-acts"><button type="button" class="acc-ban${u.disabled ? " on" : ""}" data-id="${u.id}" aria-label="${u.disabled ? "Enable" : "Disable"} ${esc(u.username)}" title="${u.disabled ? "Enable this account" : "Disable this account (signs them out, blocks sign-in)"}">${H.icon("lock")}</button><button type="button" class="acc-del" data-id="${u.id}" aria-label="Remove ${esc(u.username)}" title="Remove account">${H.icon("trash")}</button></span>`}</div>`).join("") : `<p class="inb-empty">${accData ? "No accounts match." : "Loading..."}</p>`;
+    acc.querySelector("#accList").innerHTML = list.length ? list.map((u, i) => `<div class="acc-row" style="--i:${Math.min(i, 10)}"><span class="av">${esc(u.username[0] || "?")}</span><span class="mid"><b>${esc(u.username)}</b><small>${u.email ? esc(u.email) : "No email"}${u.email && !u.verified ? " (not verified)" : ""}${u.disabled ? ` <em class="acc-off">Disabled</em>` : ""}${u.fullUsage ? ` <em class="acc-full">Full usage</em>` : ""}</small></span><span class="chip ${u.method.startsWith("Google") ? "g" : ""}">${esc(u.method)}</span><span class="chip">${esc(u.plan)}</span><time>${esc(new Date(u.at).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }))}</time>${u.you || u.dev ? `<span class="acc-keep" title="${u.you ? "This is you" : "Developer account"}">${u.you ? "You" : "Dev"}</span>` : `<span class="acc-acts"><button type="button" class="acc-use${u.fullUsage ? " on" : ""}" data-id="${u.id}" aria-label="${u.fullUsage ? "Back to standard usage for" : "Give full usage to"} ${esc(u.username)}" title="${u.fullUsage ? "Full usage (click to go back to standard)" : "Standard usage (click to give full usage)"}">${H.icon("bolt")}</button><button type="button" class="acc-ban${u.disabled ? " on" : ""}" data-id="${u.id}" aria-label="${u.disabled ? "Enable" : "Disable"} ${esc(u.username)}" title="${u.disabled ? "Enable this account" : "Disable this account (signs them out, blocks sign-in)"}">${H.icon("lock")}</button><button type="button" class="acc-del" data-id="${u.id}" aria-label="Remove ${esc(u.username)}" title="Remove account">${H.icon("trash")}</button></span>`}</div>`).join("") : `<p class="inb-empty">${accData ? "No accounts match." : "Loading..."}</p>`;
   }
   async function openAccounts() {
     if (!acc) {
@@ -225,6 +250,12 @@
       acc.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); closeAcc(); } });
       acc.querySelector("#accSearch").oninput = paintAccounts;
       acc.querySelector("#accList").onclick = async (e) => {
+        const use = e.target.closest(".acc-use");
+        if (use) {
+          const u = accData && accData.accounts.find((x) => String(x.id) === use.dataset.id); if (!u) return;
+          if (await setUsage(u.id, u.username, !u.fullUsage, null)) { u.fullUsage = !u.fullUsage; paintAccounts(); }
+          return;
+        }
         const ban = e.target.closest(".acc-ban");
         if (ban) {
           const u = accData && accData.accounts.find((x) => String(x.id) === ban.dataset.id); if (!u) return;

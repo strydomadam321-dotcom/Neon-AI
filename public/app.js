@@ -50,14 +50,14 @@ function toast(msg, kind = "ok") {
   setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 300); }, kind === "err" ? 5200 : 2600);
 }
 
-function dialog({ title, message = "", input = null, ok = "OK", danger = false, password = false, placeholder = "", cancel = true }) {
+function dialog({ title, message = "", input = null, ok = "OK", danger = false, password = false, placeholder = "", cancel = true, cancelLabel = "Cancel" }) {
   return new Promise((resolve) => {
     const box = $("dialog"), form = $("dlgForm"), inp = $("dlgInput");
     $("dlgTitle").textContent = title;
     $("dlgMsg").textContent = message; $("dlgMsg").hidden = !message;
     inp.hidden = input === null; if (input !== null) inp.value = input;
     inp.type = password ? "password" : "text"; inp.placeholder = placeholder; inp.autocomplete = password ? "current-password" : "off"; inp.maxLength = password ? 72 : 120;
-    $("dlgCancel").hidden = !cancel;
+    $("dlgCancel").hidden = !cancel; $("dlgCancel").textContent = cancelLabel;
     const okb = $("dlgOk"); okb.textContent = ok;
     okb.className = "btn " + (danger ? "danger" : "primary");
     box.classList.remove("hidden");
@@ -423,6 +423,16 @@ function showAuth(msg = "") {
 }
 
 
+// ---------- asking for more usage: the top-bar button and the pop-up shown when you run out ----------
+function openUsageRequest() { NeonSupport.open({ category: "usage", email: user?.email || "", subject: "Request for more usage" }); }
+$("usageReq").onclick = openUsageRequest;
+async function usageLimitPopup(info) {
+  const left = info.resetAt ? ` It resets in ${fmtLeft(info.resetAt - Date.now())}.` : "";
+  if (info.full) { await dialog({ title: "You've used all your usage", message: "You've used your whole allowance for now." + left, ok: "OK", cancel: false }); return; }
+  const go = await dialog({ title: "You've run out of usage", message: `You've used your allowance for now.${left} Need more? You can ask us for the full amount, which is four times as much. Tell us what you use NEON AI for and we'll take a look.`, ok: "Request more usage", cancel: true, cancelLabel: "Not now" });
+  if (go) openUsageRequest();
+}
+
 // ---------- plans ----------
 const PLAN_COPY = {
   free: { badge: "", feats: ["25,000 Gemini tokens every 12 hours", "Gemini 3.5 Flash-Lite and 2.5 Flash", "Chats synced on every device", "Images, PDFs, Word and PowerPoint"], off: [], support: "Community support" },
@@ -432,7 +442,7 @@ const PLAN_COPY = {
 };
 const tickIc = () => icon("check");
 function planCardHTML(p, opts) {
-  const c = PLAN_COPY[p.id] || { feats: [], off: [] };
+  const c0 = PLAN_COPY[p.id] || { feats: [], off: [] }, c = { ...c0, feats: c0.feats.map((f) => f.replace("25,000", (plan.limits?.gemini ?? config.freeTokens).toLocaleString("en-US")).replace("50 Claude", (plan.limits?.claude ?? config.plusClaudeMsgs) + " Claude")) };
   const price = p.price === 0 ? "Free" : "A$" + p.price;
   const cur = opts.current === p.id;
   const pay = !!plan.billing?.enabled;
@@ -522,7 +532,7 @@ function maybeWhatsNew() { if (!user || !config.version || !(config.changelog ||
 // ---------- "try my new website": shows on 3 separate visits (the first time they see it, then two more visits), with no way to switch it off ----------
 function applyStrudel() {       // the server decides which address to use (the subdomain once it works)
   const u = config.strudelUrl; if (!u) return;
-  $("strudelBtn").href = u; $("promoGo").href = u;
+  $("promoGo").href = u;
   try { $("promoUrl").textContent = new URL(u).host; } catch {}
 }
 const PROMO_MAX = 3; let promoShowing = false;
@@ -562,8 +572,8 @@ const DEV_TIERS = [["Light green", "#6dffae"], ["Dark green", "#1fb865"], ["Ligh
 const devTier = () => { const i = Math.floor(plan.usedTokens / 20000); return i >= DEV_TIERS.length ? null : { i, name: DEV_TIERS[i][0], color: DEV_TIERS[i][1] }; };
 function usageInfo() {
   const rows = [
-    { name: "Gemini", used: plan.usedTokens, limit: plan.id === "free" ? config.freeTokens : null, unit: "tokens", on: true },
-    { name: "Claude", used: plan.usedClaude, limit: plan.id === "plus" ? config.plusClaudeMsgs : null, unit: "messages", on: plan.id === "plus" || plan.id === "max" },
+    { name: "Gemini", used: plan.usedTokens, limit: plan.id === "free" ? (plan.limits?.gemini ?? config.freeTokens) : null, unit: "tokens", on: true },
+    { name: "Claude", used: plan.usedClaude, limit: plan.id === "plus" ? (plan.limits?.claude ?? config.plusClaudeMsgs) : null, unit: "messages", on: plan.id === "plus" || plan.id === "max" },
   ];
   rows.forEach((r) => (r.pct = r.limit ? Math.min(100, Math.round((r.used / r.limit) * 100)) : null));
   const top = rows.filter((r) => r.on && r.limit).sort((a, b) => b.pct - a.pct)[0] || null;   // the one you've used the most of
@@ -591,8 +601,9 @@ function usageRowsHTML() {
 let usageOpen = false;
 function renderUsage() {
   const btn = $("usageBtn"); if (!user) return;
-  const { top } = usageInfo(), dev = !!user.dev;
+  const { top, rows } = usageInfo(), dev = !!user.dev;
   btn.hidden = false;
+  $("usageReq").hidden = dev || !!plan.limits?.full || !rows.some((r) => r.on && r.limit);       // only people with a limit that can still be raised see it
   if (dev) { const t = devTier(); btn.innerHTML = `<span class="inf ${t ? "" : "rainbow"}" style="${t ? "--ic:" + t.color : ""}">∞</span>`; btn.title = "Developer · " + plan.usedTokens.toLocaleString() + " Gemini tokens today"; }
   else if (top) {
     const C = 2 * Math.PI * 10, col = top.pct >= 85 ? "#ff5c7a" : top.pct >= 60 ? "#ffb347" : "var(--cyan)";
@@ -606,7 +617,7 @@ function renderUsage() {
 }
 function toggleUsage(on) {
   usageOpen = on == null ? !usageOpen : on; $("usagePop").classList.toggle("open", usageOpen);
-  if (usageOpen) api("/api/me", { noAuthRedirect: true }).then((d) => { if (usageOpen && d && d.plan) { plan = { ...plan, usedTokens: d.plan.usedTokens, usedClaude: d.plan.usedClaude, resetAt: d.plan.resetAt }; renderUsage(); } }).catch(() => {});
+  if (usageOpen) api("/api/me", { noAuthRedirect: true }).then((d) => { if (usageOpen && d && d.plan) { plan = { ...plan, usedTokens: d.plan.usedTokens, usedClaude: d.plan.usedClaude, resetAt: d.plan.resetAt, limits: d.plan.limits || plan.limits }; renderUsage(); } }).catch(() => {});
 }
 $("usageBtn").onclick = (e) => { e.stopPropagation(); toggleUsage(); };
 document.addEventListener("mousedown", (e) => { if (usageOpen && !e.target.closest("#usagePop, #usageBtn")) toggleUsage(false); });
@@ -1133,7 +1144,7 @@ async function streamReply() {
   scrollDown(true);
 
   const usedModel = els.model.value;
-  let text = "", raf = 0, errMsg = "", downNote = "";
+  let text = "", raf = 0, errMsg = "", downNote = "", usageHit = null;
   const paint = () => {
     raf = 0;
     if (current !== chat) return;
@@ -1153,7 +1164,7 @@ async function streamReply() {
       body: JSON.stringify({ messages: chat.messages, model: usedModel, effort: settings.effort }),
     });
     if (res.status === 401) { showAuth("Your session expired. Please sign in again."); throw new Error("Not signed in"); }
-    if (!res.ok || !res.body) { const j = await res.json().catch(() => ({})); throw new Error(j.error || `Request failed (${res.status})`); }
+    if (!res.ok || !res.body) { const j = await res.json().catch(() => ({})); const er = new Error(j.error || `Request failed (${res.status})`); if (j.usageLimit) er.usage = { full: !!j.full, resetAt: j.resetAt || plan.resetAt || null }; throw er; }
     const reader = res.body.getReader(), dec = new TextDecoder();
     let buf = "";
     for (;;) {
@@ -1182,10 +1193,12 @@ async function streamReply() {
     }
   } catch (e) {
     if (e.name !== "AbortError") errMsg = errMsg || e.message;
+    if (e.usage) usageHit = e.usage;
   }
   if (raf) cancelAnimationFrame(raf);
   setBusy(false); abortCtl = null;
   if (!user) return;
+  if (usageHit) usageLimitPopup(usageHit);
   if (downNote && !text) dialog({ title: downNote === "limit" ? "Gemini's limit is used up" : "Gemini is having trouble", message: downNote === "limit" ? "Gemini's free limit is used up for now. Try again in a little while." : "Sorry, gemini server might be down rn.", ok: "OK", cancel: false });
   if (text || errMsg) chat.messages.push({ role: "assistant", text, ...(errMsg ? { err: errMsg, errModel: usedModel } : {}), ...(searched && acts.length ? { acts: acts.map((a) => ({ k: a.k, t: a.t.replace(/^Searching the web for/, "Searched the web for") })), sources: sources.slice(0, 8) } : {}) });
   if (text && !errMsg && config.models.find((m) => m.id === usedModel)?.provider === "claude") { plan.usedClaude++; if (!plan.resetAt) plan.resetAt = Date.now() + 12 * 3600e3; renderUsage(); }

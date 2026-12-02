@@ -1360,3 +1360,10 @@ body.in-app .rs-dim { opacity: 1; }
 .oa-row { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px 14px; border-radius: 12px; background: rgba(var(--deep), .4); border: 1px solid var(--line); animation: lpUp .4s cubic-bezier(.2, .9, .25, 1) both; animation-delay: calc(var(--i) * 40ms); }
 .oa-top { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; } .oa-row small { color: var(--dim); }
 .oa-uris { margin: 0; padding-left: 18px; font-size: 12.5px; color: var(--dim); word-break: break-all; }
+
+/* ---------- More usage button (top bar) and usage controls in the accounts menu ---------- */
+button.sc-btn { font-family: inherit; } .sc-btn[hidden] { display: none; }
+.acc-use { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; cursor: pointer; color: var(--dim); background: transparent; border: 1px solid transparent; transition: color .2s, background .2s, border-color .2s; }
+.acc-use .ic { width: 16px; height: 16px; } .acc-use:hover { color: var(--cyan); background: rgba(94, 231, 255, .1); border-color: rgba(94, 231, 255, .45); }
+.acc-use.on { color: var(--cyan); background: rgba(94, 231, 255, .14); border-color: rgba(94, 231, 255, .5); }
+.acc-full { font-style: normal; font-weight: 700; color: var(--cyan); margin-left: 6px; }
